@@ -8,7 +8,10 @@
 #' @param df \code{data.frame} object. First column contains unique identifiers,
 #'   second contains reference values, followed by spectral columns. Include no
 #'   other columns to right of spectra! Column names of spectra must start with
-#'   "X" and reference column must be named "reference"
+#'   "X" and reference column must be named "reference". The task is detected
+#'   from the \code{reference} column: a \code{numeric} reference triggers
+#'   regression (the default behavior), while a \code{factor} reference triggers
+#'   classification.
 #' @param num.iterations Number of training iterations to perform
 #' @param test.data \code{data.frame} with same specifications as \code{df}. Use
 #'   if specific test set is desired for hyperparameter tuning. If \code{NULL},
@@ -20,11 +23,15 @@
 #'   hyperparameter \code{ncomp}. Must be set to 5 when using the random forest
 #'   algorithm (\code{model.method == rf}). Default is 50.
 #' @param model.method Model type to use for training. Valid options include:
-#'   \itemize{ \item "pls": Partial least squares regression (Default) \item
+#'   \itemize{ \item "pls": Partial least squares (Default) \item
 #'   "rf": Random forest \item "svmLinear": Support vector machine with linear
 #'   kernel \item "svmRadial": Support vector machine with radial kernel }
-#' @param best.model.metric Metric used to decide which model is best. Must be
-#'   either "RMSE" or "Rsquared"
+#'   All four methods support both regression (numeric \code{reference}) and
+#'   classification (factor \code{reference}).
+#' @param best.model.metric Metric used to decide which model is best. For
+#'   regression, must be either "RMSE" or "Rsquared". For classification, must
+#'   be either "Accuracy" or "Kappa". The regression default of "RMSE" is
+#'   automatically switched to "Accuracy" when \code{reference} is a factor.
 #' @param stratified.sampling If \code{TRUE}, training and test sets will be
 #'   selected using stratified random sampling. This term is only used if
 #'   \code{test.data == NULL}. Default is \code{TRUE}.
@@ -65,27 +72,34 @@
 #'   \item \code{predictions} is a \code{data.frame} containing predicted values
 #'   for each test set entry at each iteration of model training.
 #'   \item \code{importance} is a \code{data.frame} that contains variable
-#'   importance for each wavelength. Only available for \code{model.method}
-#'   options "rf", "pls", and "svmLinear". Not available for "svmRadial".
-#'   The importance measure differs by model type:
+#'   importance for each wavelength. For regression, available for
+#'   \code{model.method} options "rf", "pls", and "svmLinear" (\code{NULL} for
+#'   "svmRadial"). For classification, available for "rf" and "pls" only
+#'   (\code{NULL} for "svmLinear" and "svmRadial"). The importance measure
+#'   differs by model type:
 #'   \itemize{
 #'     \item \strong{PLS}: weighted sums of absolute regression coefficients,
 #'     weighted by the reduction in sums of squares across components
-#'     (via \code{caret::varImp})
+#'     (via \code{caret::varImp}); for multi-class classification, per-class
+#'     importances are averaged into a single value per wavelength
 #'     \item \strong{RF}: mean decrease in accuracy/MSE from permuting each
 #'     variable across trees, normalized by standard error
 #'     (via \code{caret::varImp})
-#'     \item \strong{svmLinear}: absolute values of the primal weight vector
-#'     (\eqn{|w| = |X_{sv}^T \alpha|}), where \eqn{X_{sv}} are the support
-#'     vectors and \eqn{\alpha} are the dual coefficients
+#'     \item \strong{svmLinear} (regression only): absolute values of the primal
+#'     weight vector (\eqn{|w| = |X_{sv}^T \alpha|}), where \eqn{X_{sv}} are the
+#'     support vectors and \eqn{\alpha} are the dual coefficients
 #'   }
 #'   }
-#' Included summary statistics:
+#' For \strong{classification} (factor \code{reference}), the performance
+#' \code{data.frame}s instead report \strong{Accuracy} and \strong{Kappa}
+#' (test-set, via \code{caret::confusionMatrix}) and \strong{AccuracyCV} and
+#' \strong{KappaCV} (cross-validation), alongside the tuned parameters below.
+#'
+#' Included \strong{regression} summary statistics:
 #' \itemize{
 #'   \item Tuned parameters depending on the model algorithm:
 #'   \itemize{
 #'     \item \strong{Best.n.comp}, the best number of components
-#'     \item \strong{Best.ntree}, the best number of trees in an RF model
 #'     \item \strong{Best.mtry}, the best number of variables to include at
 #'     every decision point in an RF model
 #'     }
@@ -167,6 +181,16 @@ train_spectra <- function(df,
     return.model = return.model
   )
 
+  # Detect task (regression vs classification) from the reference column ------
+  # A factor reference triggers classification; numeric triggers regression.
+  task <- detect_task(df$reference)
+  # For classification, default the regression metric to "Accuracy" so a factor
+  # reference "just works" without also requiring best.model.metric to change.
+  # Users wanting Kappa can still pass best.model.metric = "Kappa".
+  if (task == "classification" && best.model.metric %in% c("RMSE", "Rsquared")) {
+    best.model.metric <- "Accuracy"
+  }
+
   # Error handling ---------------------------
   validate_inputs(
     train.data = df,
@@ -178,7 +202,8 @@ train_spectra <- function(df,
     model.method = model.method,
     tune.length = tune.length,
     best.model.metric = best.model.metric,
-    proportion.train = proportion.train
+    proportion.train = proportion.train,
+    task = task
   )
 
   # Handle cv.scheme iteration adjustment
@@ -260,7 +285,8 @@ train_spectra <- function(df,
       model.method = model.method,
       tune.length = tune.length,
       k.folds = k.folds,
-      best.model.metric = best.model.metric
+      best.model.metric = best.model.metric,
+      task = task
     )
 
     # Calculate performance statistics
@@ -272,10 +298,12 @@ train_spectra <- function(df,
       R2cv = model.results$R2cv,
       RMSEcv = model.results$RMSEcv,
       best.ncomp = model.results$best.ncomp,
-      best.ntree = model.results$best.ntree,
       best.mtry = model.results$best.mtry,
       importance.df = model.results$importance,
-      unique.ids = data.test$unique.id
+      unique.ids = data.test$unique.id,
+      task = task,
+      AccuracyCV = model.results$AccuracyCV,
+      KappaCV = model.results$KappaCV
     )
 
     # Store results
@@ -285,10 +313,15 @@ train_spectra <- function(df,
   }
 
   # Combine results from all iterations ---------------------------
-  df.colnames <- c(
-    "Iteration", "ModelType", "RMSEp", "R2p", "RPD", "RPIQ", "CCC", "Bias",
-    "SEP", "RMSEcv", "R2cv", "R2sp", "best.ncomp", "best.ntree", "best.mtry"
-  )
+  # Metric columns differ by task; tuning columns are shared.
+  metric.cols <- if (task == "classification") {
+    c("Accuracy", "Kappa", "AccuracyCV", "KappaCV")
+  } else {
+    c("RMSEp", "R2p", "RPD", "RPIQ", "CCC", "Bias", "SEP",
+      "RMSEcv", "R2cv", "R2sp")
+  }
+  tuning.cols <- c("best.ncomp", "best.mtry")
+  df.colnames <- c("Iteration", "ModelType", metric.cols, tuning.cols)
 
   predictions.df <- dplyr::bind_rows(predictions.list)
   results.df <- dplyr::bind_rows(results.list)
@@ -314,8 +347,7 @@ train_spectra <- function(df,
     ) %>%
     # Get rid of iteration column and reorder remaining
     dplyr::select(
-      .data$SummaryType, .data$ModelType, .data$RMSEp:.data$R2sp,
-      .data$best.ncomp, .data$best.ntree, .data$best.mtry
+      "SummaryType", "ModelType", all_of(metric.cols), all_of(tuning.cols)
     )
 
   # Stitch on ModelType column later so doesn't interfere with
@@ -356,15 +388,27 @@ train_spectra <- function(df,
   final.ref.spectra.cols <- c(final.ref.col, final.spectra.cols)
 
   # Set up cross-validation for final model (needed for SVM models)
-  cv.kfold <- create_cv_control(k.folds = k.folds)
+  cv.kfold <- create_cv_control(k.folds = k.folds, task = task)
 
   if (model.method == "pls") {
-    df.plsr <- as.data.frame(final.train[, -final.spectra.cols, drop = FALSE])
-    df.plsr$spectra <- as.matrix(final.train[, final.spectra.cols, drop = FALSE])
-    full.model <- pls::plsr(reference ~ spectra,
-      ncomp = get_mode(results.df$best.ncomp),
-      data = df.plsr
-    )
+    if (task == "classification") {
+      # pls::plsr does not handle a factor response; train PLS classification
+      # through caret instead, fixing ncomp to the modal best from iterations.
+      full.model <- caret::train(reference ~ .,
+        data = final.train[, final.ref.spectra.cols, drop = FALSE],
+        method = "pls",
+        tuneLength = get_mode(results.df$best.ncomp),
+        trControl = cv.kfold,
+        metric = best.model.metric
+      )
+    } else {
+      df.plsr <- as.data.frame(final.train[, -final.spectra.cols, drop = FALSE])
+      df.plsr$spectra <- as.matrix(final.train[, final.spectra.cols, drop = FALSE])
+      full.model <- pls::plsr(reference ~ spectra,
+        ncomp = get_mode(results.df$best.ncomp),
+        data = df.plsr
+      )
+    }
   }
   if (model.method == "rf") {
     df.rf <- final.train[, final.ref.spectra.cols, drop = FALSE]

@@ -114,9 +114,24 @@ save_model <- function(df,
     )
   }
 
+  # Detect task (regression vs classification) from the reference column and
+  # adjust the selection metric so a factor reference works without also
+  # requiring best.model.metric to be changed from its regression default.
+  task <- detect_task(df$reference)
+  if (task == "classification" && best.model.metric %in% c("RMSE", "Rsquared")) {
+    best.model.metric <- "Accuracy"
+  }
+
   # Error handling
-  if (!(best.model.metric %in% c("RMSE", "Rsquared"))) {
-    rlang::abort('best.model.metric must be either "RMSE" or "Rsquared"')
+  if (task == "classification") {
+    if (!(best.model.metric %in% c("Accuracy", "Kappa"))) {
+      rlang::abort('For classification (factor reference), best.model.metric
+                   must be either "Accuracy" or "Kappa".')
+    }
+  } else {
+    if (!(best.model.metric %in% c("RMSE", "Rsquared"))) {
+      rlang::abort('best.model.metric must be either "RMSE" or "Rsquared"')
+    }
   }
 
   if (nrow(df) != nrow(na.omit(df))) {
@@ -174,10 +189,18 @@ save_model <- function(df,
     # Use results data frame to determine best pretreatment technique
     results.df <- training.results$summary.model.performance
     
-    best.type.num <- ifelse(best.model.metric == "RMSE",
-      which.min(results.df$RMSEp_mean),
-      which.max(results.df$R2p_mean)
-    )
+    best.type.num <- if (task == "classification") {
+      # Higher Accuracy/Kappa is better
+      ifelse(best.model.metric == "Kappa",
+        which.max(results.df$Kappa_mean),
+        which.max(results.df$Accuracy_mean)
+      )
+    } else {
+      ifelse(best.model.metric == "RMSE",
+        which.min(results.df$RMSEp_mean),
+        which.max(results.df$R2p_mean)
+      )
+    }
     
     # Set chosen model as best.model for export
     best.model <- training.results$model[[best.type.num]]

@@ -15,7 +15,8 @@
 #'   spectral prediction model. First column contains unique identifiers, second
 #'   contains reference values, followed by spectral columns. Include no other
 #'   columns to right of spectra! Column names of spectra must start with "X"
-#'   and reference column must be named "reference".
+#'   and reference column must be named "reference". A \code{numeric} reference
+#'   triggers regression; a \code{factor} reference triggers classification.
 #' @param preprocessing DEPRECATED please use
 #'   \code{pretreatment} to specify the specific pretreatment(s) to test.
 #'   For behavior identical to that of \code{preprocessing = TRUE}, set
@@ -43,28 +44,34 @@
 #'   \item `importance` is a \code{data.frame} containing variable importance
 #'   results for each wavelength at each iteration of model training.
 #'   Variable importance is not available for \code{model.method = "svmRadial"}
-#'   and this list item will be \code{NULL}. The importance measure differs by
-#'   model type:
+#'   (regression or classification) nor for \code{model.method = "svmLinear"}
+#'   under classification, and this list item will be \code{NULL} in those
+#'   cases. The importance measure differs by model type:
 #'   \itemize{
 #'     \item \strong{PLS}: weighted sums of absolute regression coefficients,
 #'     weighted by the reduction in sums of squares across components
-#'     (via \code{caret::varImp})
+#'     (via \code{caret::varImp}); for multi-class classification, per-class
+#'     importances are averaged into a single value per wavelength
 #'     \item \strong{RF}: mean decrease in accuracy/MSE from permuting each
 #'     variable across trees, normalized by standard error
 #'     (via \code{caret::varImp})
-#'     \item \strong{svmLinear}: absolute values of the primal weight vector
-#'     (\eqn{|w| = |X_{sv}^T \alpha|}), where \eqn{X_{sv}} are the support
-#'     vectors and \eqn{\alpha} are the dual coefficients
+#'     \item \strong{svmLinear} (regression only): absolute values of the primal
+#'     weight vector (\eqn{|w| = |X_{sv}^T \alpha|}), where \eqn{X_{sv}} are the
+#'     support vectors and \eqn{\alpha} are the dual coefficients
 #'   }
 #'   }
 #'
-#' `summary.model.performance` and `model.performance` \code{data.frames}
-#' summary statistics include:
+#' For \strong{classification} (factor reference), the performance
+#' \code{data.frame}s instead report \strong{Accuracy} and \strong{Kappa}
+#' (test-set) and \strong{AccuracyCV} and \strong{KappaCV} (cross-validation),
+#' alongside the tuned parameters.
+#'
+#' For \strong{regression}, `summary.model.performance` and `model.performance`
+#' \code{data.frames} summary statistics include:
 #' \itemize{
 #'   \item Tuned parameters depending on the model algorithm:
 #'   \itemize{
 #'     \item \strong{Best.n.comp}, the best number of components
-#'     \item \strong{Best.ntree}, the best number of trees in an RF model
 #'     \item \strong{Best.mtry}, the best number of variables to include at
 #'     every decision point in an RF model
 #'     }
@@ -257,15 +264,17 @@ test_spectra <- function(train.data,
     names(model.list) <- methods.list[pretreatment]
   }
 
-  if (model.method %in% c("pls", "rf", "svmLinear")) {
+  if (model.method %in% c("pls", "rf", "svmLinear") && !is.null(importance.df)) {
     # Reformat importance.df
     # Some pretreatments trim the wavelengths,
     # so they do not return the full set of importance values.
     # If pivot_wider is used with each pretreatment separately,
     # the number of columns will not match.
+    # importance.df is NULL for svmLinear classification (see train_spectra),
+    # so the NULL guard above skips the reshape in that case.
     importance.df <- tidyr::pivot_wider(importance.df,
-                                        names_from = .data$wavelength,
-                                        values_from = .data$Overall)
+                                        names_from = "wavelength",
+                                        values_from = "Overall")
   }
 
   results.list <- list(

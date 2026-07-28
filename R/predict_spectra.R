@@ -25,7 +25,8 @@
 #'
 #' @return \code{data.frame} object of predictions for each sample (row). First
 #'   column is unique identifier supplied by \code{input.data} and second is
-#'   predicted values
+#'   predicted values. For a regression model the predictions are numeric; for a
+#'   classification model they are the predicted class labels.
 #' @export
 #'
 #' @examples
@@ -78,7 +79,18 @@ predict_spectra <- function(input.data,
 
   # Predict values using imported model, pretreated/formatted input data,
   # and method of choice -------------------------------------------------------
-  if (model.method == "pls") {
+  if (is_classification_model(final.model)) {
+    # Classification: return predicted class labels (no numeric coercion).
+    # A classification PLS model is a caret object, not a pls::plsr object,
+    # so it is predicted the same way as the other caret-based models.
+    if (model.method == "pls") {
+      predicted.values <- as.character(predict(final.model,
+        newdata = pretreated[, -1, drop = FALSE]
+      ))
+    } else {
+      predicted.values <- as.character(predict(final.model, newdata = pretreated))
+    }
+  } else if (model.method == "pls") {
     predicted.values <- as.numeric(predict(final.model,
       newdata = as.matrix(pretreated[2:ncol(pretreated)]),
       ncomp = final.model$ncomp

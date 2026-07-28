@@ -31,7 +31,10 @@ train_spectra(
 \item{df}{\code{data.frame} object. First column contains unique identifiers,
 second contains reference values, followed by spectral columns. Include no
 other columns to right of spectra! Column names of spectra must start with
-"X" and reference column must be named "reference"}
+"X" and reference column must be named "reference". The task is detected
+from the \code{reference} column: a \code{numeric} reference triggers
+regression (the default behavior), while a \code{factor} reference triggers
+classification.}
 
 \item{num.iterations}{Number of training iterations to perform}
 
@@ -51,12 +54,16 @@ hyperparameter \code{ncomp}. Must be set to 5 when using the random forest
 algorithm (\code{model.method == rf}). Default is 50.}
 
 \item{model.method}{Model type to use for training. Valid options include:
-\itemize{ \item "pls": Partial least squares regression (Default) \item
+\itemize{ \item "pls": Partial least squares (Default) \item
 "rf": Random forest \item "svmLinear": Support vector machine with linear
-kernel \item "svmRadial": Support vector machine with radial kernel }}
+kernel \item "svmRadial": Support vector machine with radial kernel }
+All four methods support both regression (numeric \code{reference}) and
+classification (factor \code{reference}).}
 
-\item{best.model.metric}{Metric used to decide which model is best. Must be
-either "RMSE" or "Rsquared"}
+\item{best.model.metric}{Metric used to decide which model is best. For
+regression, must be either "RMSE" or "Rsquared". For classification, must
+be either "Accuracy" or "Kappa". The regression default of "RMSE" is
+automatically switched to "Accuracy" when \code{reference} is a factor.}
 
 \item{stratified.sampling}{If \code{TRUE}, training and test sets will be
 selected using stratified random sampling. This term is only used if
@@ -134,27 +141,34 @@ list of the following:
   \item \code{predictions} is a \code{data.frame} containing predicted values
   for each test set entry at each iteration of model training.
   \item \code{importance} is a \code{data.frame} that contains variable
-  importance for each wavelength. Only available for \code{model.method}
-  options "rf", "pls", and "svmLinear". Not available for "svmRadial".
-  The importance measure differs by model type:
+  importance for each wavelength. For regression, available for
+  \code{model.method} options "rf", "pls", and "svmLinear" (\code{NULL} for
+  "svmRadial"). For classification, available for "rf" and "pls" only
+  (\code{NULL} for "svmLinear" and "svmRadial"). The importance measure
+  differs by model type:
   \itemize{
     \item \strong{PLS}: weighted sums of absolute regression coefficients,
     weighted by the reduction in sums of squares across components
-    (via \code{caret::varImp})
+    (via \code{caret::varImp}); for multi-class classification, per-class
+    importances are averaged into a single value per wavelength
     \item \strong{RF}: mean decrease in accuracy/MSE from permuting each
     variable across trees, normalized by standard error
     (via \code{caret::varImp})
-    \item \strong{svmLinear}: absolute values of the primal weight vector
-    (\eqn{|w| = |X_{sv}^T \alpha|}), where \eqn{X_{sv}} are the support
-    vectors and \eqn{\alpha} are the dual coefficients
+    \item \strong{svmLinear} (regression only): absolute values of the primal
+    weight vector (\eqn{|w| = |X_{sv}^T \alpha|}), where \eqn{X_{sv}} are the
+    support vectors and \eqn{\alpha} are the dual coefficients
   }
   }
-Included summary statistics:
+For \strong{classification} (factor \code{reference}), the performance
+\code{data.frame}s instead report \strong{Accuracy} and \strong{Kappa}
+(test-set, via \code{caret::confusionMatrix}) and \strong{AccuracyCV} and
+\strong{KappaCV} (cross-validation), alongside the tuned parameters below.
+
+Included \strong{regression} summary statistics:
 \itemize{
   \item Tuned parameters depending on the model algorithm:
   \itemize{
     \item \strong{Best.n.comp}, the best number of components
-    \item \strong{Best.ntree}, the best number of trees in an RF model
     \item \strong{Best.mtry}, the best number of variables to include at
     every decision point in an RF model
     }

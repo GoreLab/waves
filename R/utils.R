@@ -17,6 +17,42 @@ get_mode <- function(vector.input) {
                                                 unique.vector)))]
 }
 
+#' Internal: detect modeling task from the reference column
+#'
+#' Determines whether a spectral model should be trained as a regression or a
+#' classification task based on the type of the `reference` column. A factor
+#' reference triggers classification; a numeric reference triggers regression.
+#'
+#' @param reference The `reference` column of a training data set
+#' @return Character string, either `"classification"` or `"regression"`
+#' @keywords internal
+#' @noRd
+detect_task <- function(reference) {
+  if (is.factor(reference)) "classification" else "regression"
+}
+
+#' Internal: detect whether a fitted model is a classifier
+#'
+#' Used by [predict_spectra()] to decide whether predictions should be returned
+#' as class labels (classification) or numeric values (regression), since a
+#' saved model carries no `reference` column to inspect.
+#'
+#' @param model A fitted model object (caret `train`, `randomForest`, or
+#'   `pls` `mvr`)
+#' @return `TRUE` if the model is a classifier, otherwise `FALSE`
+#' @keywords internal
+#' @noRd
+is_classification_model <- function(model) {
+  if (inherits(model, "train")) {
+    return(isTRUE(model$modelType == "Classification"))
+  }
+  if (inherits(model, "randomForest")) {
+    return(isTRUE(model$type == "classification"))
+  }
+  # pls::plsr (class "mvr") and other objects are regression
+  FALSE
+}
+
 #' Internal: lifecycle deprecation helpers for spectral functions
 #' 
 #' Emit deprecation warnings for previously used arguments.
@@ -131,8 +167,11 @@ widen_summary <- function(summary.df) {
 #' @param trial1,trial2,trial3 Optional trial data frames used for CV schemes
 #' @param model.method Modeling method (one of `"pls"`, `"rf"`, `"svmLinear"`, `"svmRadial"`)
 #' @param tune.length Integer tuning length
-#' @param best.model.metric Selection metric: `"RMSE"` or `"Rsquared"`
+#' @param best.model.metric Selection metric. For regression: `"RMSE"` or
+#'   `"Rsquared"`. For classification: `"Accuracy"` or `"Kappa"`.
 #' @param proportion.train Proportion assigned to training (0-1)
+#' @param task Either `"regression"` (default) or `"classification"`. Controls
+#'   which `best.model.metric` values are valid.
 #' @return `NULL` (errors are thrown as side effects if validation fails)
 #' @keywords internal
 #' @importFrom rlang abort has_name
@@ -146,11 +185,19 @@ validate_inputs <- function(train.data,
                             model.method = "pls",
                             tune.length = 50,
                             best.model.metric = "RMSE",
-                            proportion.train = 0.7) {
-  
+                            proportion.train = 0.7,
+                            task = "regression") {
+
   # Model method validation
-  if (!(best.model.metric %in% c("RMSE", "Rsquared"))) {
-    rlang::abort('best.model.metric must be either "RMSE" or "Rsquared".')
+  if (task == "classification") {
+    if (!(best.model.metric %in% c("Accuracy", "Kappa"))) {
+      rlang::abort('For classification (factor reference), best.model.metric
+                   must be either "Accuracy" or "Kappa".')
+    }
+  } else {
+    if (!(best.model.metric %in% c("RMSE", "Rsquared"))) {
+      rlang::abort('best.model.metric must be either "RMSE" or "Rsquared".')
+    }
   }
 
   if (!(model.method %in% c("pls", "rf", "svmLinear", "svmRadial"))) {
@@ -319,14 +366,20 @@ partition_data <- function(df,
 #' Creates consistent caret trainControl objects for model training.
 #' 
 #' @param k.folds Number of cross-validation folds
+#' @param task Either `"regression"` (default) or `"classification"`. For
+#'   classification, `classProbs = TRUE` is set so that class probabilities are
+#'   available from the fitted model. The default summary function is retained
+#'   in both cases (it reports Accuracy and Kappa for classification), avoiding
+#'   a dependency on the `MLmetrics` package.
 #' @return caret trainControl object
 #' @keywords internal
 #' @importFrom caret trainControl
 #' @noRd
-create_cv_control <- function(k.folds = 5) {
+create_cv_control <- function(k.folds = 5, task = "regression") {
   caret::trainControl(
     method = "cv",
     number = k.folds,
+    classProbs = (task == "classification"),
     savePredictions = TRUE
   )
 }
@@ -341,6 +394,7 @@ create_cv_control <- function(k.folds = 5) {
 #' @param tune.length Tuning parameter
 #' @param k.folds Number of cross-validation folds
 #' @param best.model.metric Metric for model selection
+#' @param task Either `"regression"` (default) or `"classification"`
 #' @return List containing model object, predictions and model performance metrics
 #' @keywords internal
 #' @importFrom caret trainControl train varImp
@@ -352,16 +406,80 @@ train_individual_model <- function(train.ref.spectra,
                                    model.method = "pls",
                                    tune.length = 50,
                                    k.folds = 5,
-                                   best.model.metric = "RMSE") {
-  
+                                   best.model.metric = "RMSE",
+                                   task = "regression") {
+
   # Initialize return values
   predicted.values <- NULL
   best.ncomp <- NA
-  best.ntree <- NA
   best.mtry <- NA
   R2cv <- NA
   RMSEcv <- NA
-  
+  AccuracyCV <- NA
+  KappaCV <- NA
+
+  # Classification path -------------------------------------------------------
+  # All methods are trained through caret with a factor response. Predictions
+  # are returned as class labels; CV performance is reported as Accuracy/Kappa.
+  if (task == "classification") {
+    if (model.method == "rf") {
+      cv.ctrl <- caret::trainControl(method = "oob", savePredictions = TRUE)
+    } else {
+      cv.ctrl <- create_cv_control(k.folds = k.folds, task = "classification")
+    }
+    data.trained <- caret::train(reference ~ .,
+      data = train.ref.spectra,
+      method = model.method,
+      tuneLength = tune.length,
+      trControl = cv.ctrl,
+      metric = best.model.metric
+    )
+
+    predicted.values <- predict(data.trained, newdata = test.spectra)
+    best.results <- merge(data.trained$bestTune, data.trained$results)
+    AccuracyCV <- best.results$Accuracy
+    KappaCV <- best.results$Kappa
+
+    if (model.method == "pls") {
+      best.ncomp <- data.trained$bestTune$ncomp
+    } else if (model.method == "rf") {
+      best.mtry <- data.trained$finalModel$mtry
+    }
+
+    # Variable importance. RF and PLS are supported via caret::varImp; svm
+    # methods return NULL for classification (a future enhancement -- the
+    # regression weight-vector approach does not transfer to kernlab's
+    # multi-class coefficient layout).
+    importance.df <- NULL
+    if (model.method %in% c("pls", "rf")) {
+      importance.df <- tryCatch({
+        imp <- caret::varImp(data.trained)$importance
+        # Multi-class varImp returns one column per class; collapse to a single
+        # per-wavelength importance so the schema matches regression output.
+        if (ncol(imp) > 1) {
+          imp <- data.frame(Overall = rowMeans(imp), row.names = rownames(imp))
+        }
+        imp
+      }, error = function(e) {
+        warning("Could not compute variable importance: ",
+                conditionMessage(e))
+        NULL
+      })
+    }
+
+    return(list(
+      predictions = predicted.values,
+      best.ncomp = best.ncomp,
+      best.mtry = best.mtry,
+      R2cv = NA,
+      RMSEcv = NA,
+      AccuracyCV = AccuracyCV,
+      KappaCV = KappaCV,
+      importance = importance.df
+    ))
+  }
+
+  # Regression path -----------------------------------------------------------
   if (model.method != "rf") {
     cv.kfold <- create_cv_control(k.folds = k.folds)
 
@@ -409,8 +527,7 @@ train_individual_model <- function(train.ref.spectra,
       metric = best.model.metric,
       importance = TRUE
     )
-    # Extract best ntree and mtry
-    best.ntree <- data.trained$finalModel$ntree
+    # Extract best mtry (ntree is fixed at the randomForest default, not tuned)
     best.mtry <- data.trained$finalModel$mtry
     predicted.values <- as.numeric(predict(data.trained$finalModel,
       newdata = test.spectra
@@ -448,10 +565,11 @@ train_individual_model <- function(train.ref.spectra,
   return(list(
     predictions = predicted.values,
     best.ncomp = best.ncomp,
-    best.ntree = best.ntree,
     best.mtry = best.mtry,
     R2cv = R2cv,
     RMSEcv = RMSEcv,
+    AccuracyCV = NA,
+    KappaCV = NA,
     importance = importance.df
   ))
 }
@@ -465,12 +583,15 @@ train_individual_model <- function(train.ref.spectra,
 #' @param iteration Current iteration number
 #' @param model.method Model algorithm used
 #' @param R2cv,RMSEcv Cross-validation metrics (if available)
-#' @param best.ncomp,best.ntree,best.mtry Best tuning parameters
+#' @param best.ncomp,best.mtry Best tuning parameters
 #' @param importance.df Variable importance data frame
 #' @param unique.ids Vector of unique identifiers for observations
+#' @param task Either `"regression"` (default) or `"classification"`
+#' @param AccuracyCV,KappaCV Cross-validation classification metrics
 #' @return List containing performance results, predictions, and importance
 #' @keywords internal
 #' @importFrom spectacles postResampleSpectro
+#' @importFrom caret confusionMatrix
 #' @importFrom stats cor
 #' @importFrom tibble rownames_to_column
 #' @importFrom magrittr %>%
@@ -482,14 +603,61 @@ calculate_performance <- function(predicted.values,
                                   R2cv = NA,
                                   RMSEcv = NA,
                                   best.ncomp = NA,
-                                  best.ntree = NA,
                                   best.mtry = NA,
                                   importance.df = NULL,
-                                  unique.ids = NULL) {
-  
+                                  unique.ids = NULL,
+                                  task = "regression",
+                                  AccuracyCV = NA,
+                                  KappaCV = NA) {
+
+  # Format importance data if available (identical for both tasks)
+  formatted.importance <- NULL
+  if (!is.null(importance.df)) {
+    formatted.importance <- cbind(
+      "Iteration" = iteration,
+      "ModelType" = model.method,
+      importance.df
+    ) %>%
+      tibble::rownames_to_column(var = "wavelength")
+    rownames(formatted.importance) <- NULL
+  }
+
+  # Classification path -------------------------------------------------------
+  if (task == "classification") {
+    pred.factor <- factor(predicted.values, levels = levels(reference.values))
+    cm <- caret::confusionMatrix(pred.factor, reference.values)
+
+    results.df <- data.frame(
+      Iteration = iteration,
+      Accuracy = unname(cm$overall["Accuracy"]),
+      Kappa = unname(cm$overall["Kappa"]),
+      AccuracyCV = AccuracyCV,
+      KappaCV = KappaCV,
+      best.ncomp = best.ncomp,
+      best.mtry = best.mtry,
+      stringsAsFactors = FALSE
+    )
+
+    predictions.df <- data.frame(
+      Iteration = iteration,
+      ModelType = model.method,
+      unique.id = unique.ids,
+      reference = reference.values,
+      predicted = pred.factor,
+      stringsAsFactors = FALSE
+    )
+
+    return(list(
+      results = results.df,
+      predictions = predictions.df,
+      importance = formatted.importance
+    ))
+  }
+
+  # Regression path -----------------------------------------------------------
   # Calculate correlation statistics
   R2sp <- cor(predicted.values, reference.values, method = "spearman")^2
-  
+
   # Call spectacles and handle SE to SEP column naming
   tryCatch({
     spectacles.result <- spectacles::postResampleSpectro(
@@ -525,7 +693,6 @@ calculate_performance <- function(predicted.values,
     R2cv = R2cv,
     R2sp = R2sp,
     best.ncomp = best.ncomp,
-    best.ntree = best.ntree,
     best.mtry = best.mtry,
     stringsAsFactors = FALSE
   )
@@ -539,19 +706,7 @@ calculate_performance <- function(predicted.values,
     predicted = predicted.values,
     stringsAsFactors = FALSE
   )
-  
-  # Format importance data if available
-  formatted.importance <- NULL
-  if (!is.null(importance.df)) {
-    formatted.importance <- cbind(
-      "Iteration" = iteration, 
-      "ModelType" = model.method,
-      importance.df
-    ) %>%
-      tibble::rownames_to_column(var = "wavelength")
-    rownames(formatted.importance) <- NULL
-  }
-  
+
   return(list(
     results = results.df,
     predictions = predictions.df,
@@ -646,7 +801,10 @@ aggregate_pretreatment_results <- function(training.results.i,
       }
     }
 
-    # Reformat summary statistics data.frame for multiple pretreatments
+    # Reformat summary statistics data.frame for multiple pretreatments.
+    # widen_summary() pivots every metric/tuning column (everything except the
+    # identifier columns), so it works for both regression and classification,
+    # which produce different metric columns.
     summary.i <- widen_summary(training.results.i$summary.model.performance)
   } else {
     summary.i <- training.results.i$summary.model.performance

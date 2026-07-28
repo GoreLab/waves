@@ -33,7 +33,10 @@ save_model(
 \item{df}{\code{data.frame} object. First column contains unique identifiers,
 second contains reference values, followed by spectral columns. Include no
 other columns to right of spectra! Column names of spectra must start with
-"X" and reference column must be named "reference"}
+"X" and reference column must be named "reference". The task is detected
+from the \code{reference} column: a \code{numeric} reference triggers
+regression (the default behavior), while a \code{factor} reference triggers
+classification.}
 
 \item{write.model}{If \code{TRUE}, the trained model will be saved in .Rds
 format to the location specified by \code{model.save.folder}. If
@@ -64,8 +67,10 @@ provided, will save to working directory.}
 \item{model.name}{Name that model will be saved as in
 \code{model.save.folder}. Default is "PredictionModel".}
 
-\item{best.model.metric}{Metric used to decide which model is best. Must be
-either "RMSE" or "Rsquared"}
+\item{best.model.metric}{Metric used to decide which model is best. For
+regression, must be either "RMSE" or "Rsquared". For classification, must
+be either "Accuracy" or "Kappa". The regression default of "RMSE" is
+automatically switched to "Accuracy" when \code{reference} is a factor.}
 
 \item{k.folds}{Number indicating the number of folds for k-fold
 cross-validation during model training. Default is 5.}
@@ -78,9 +83,11 @@ hyperparameter \code{ncomp}. Must be set to 5 when using the random forest
 algorithm (\code{model.method == rf}). Default is 50.}
 
 \item{model.method}{Model type to use for training. Valid options include:
-\itemize{ \item "pls": Partial least squares regression (Default) \item
+\itemize{ \item "pls": Partial least squares (Default) \item
 "rf": Random forest \item "svmLinear": Support vector machine with linear
-kernel \item "svmRadial": Support vector machine with radial kernel }}
+kernel \item "svmRadial": Support vector machine with radial kernel }
+All four methods support both regression (numeric \code{reference}) and
+classification (factor \code{reference}).}
 
 \item{num.iterations}{Number of training iterations to perform}
 

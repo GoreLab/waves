@@ -2,11 +2,17 @@
 
 # waves 0.3.0 (development version)
 
+* New feature: `train_spectra()`, `test_spectra()`, `save_model()`, and `predict_spectra()` now support classification in addition to regression. The task is detected automatically from the `reference` column — a `numeric` reference triggers regression (unchanged) and a `factor` reference triggers classification. All four model methods (`pls`, `rf`, `svmLinear`, `svmRadial`) are supported.
+  - For classification, performance is reported as `Accuracy` and `Kappa` (test set) and `AccuracyCV`/`KappaCV` (cross-validation) in place of the regression statistics.
+  - `best.model.metric` now accepts `"Accuracy"` and `"Kappa"` for classification. The regression default `"RMSE"` is automatically switched to `"Accuracy"` when the reference is a factor.
+  - `predict_spectra()` returns predicted class labels for classification models and numeric predictions for regression models.
+  - Variable importance for classification is available for `rf` and `pls` (multi-class PLS importances are averaged into a single value per wavelength). It is not currently available for `svmLinear` classification, where this output is `NULL`.
+* The `best.ntree` column has been removed from the `model.performance` and `summary.model.performance` output of `train_spectra()` and `test_spectra()`. The number of trees in a random forest is fixed at the `randomForest` default of 500 and was never tuned, so the column was constant (always 500 for `rf`, `NA` otherwise) and carried no information.
 * Bug fix: `save_model()` now correctly forwards `seed` to `test_spectra()`. Previously the argument was accepted but silently ignored, so every call ran with the default `seed = 1` regardless of the value supplied. This is the same class of bug fixed for `test_spectra()` in 0.2.7, one level up. Users who set a non-default `seed` in `save_model()` will see different (correctly seeded) results after this change.
 * `save_model()` now returns and writes model statistics in a consistent shape regardless of how many pretreatments are supplied. Previously a single pretreatment produced three rows (`mean`/`sd`/`mode`) with plain metric names, while multiple pretreatments produced one row with `_mean`/`_sd`/`_mode` suffixes. Both now produce the one-row suffixed form. Code that read `$best.model.stats$RMSEp` from a single-pretreatment call should now read `$best.model.stats$RMSEp_mean`.
 * Deprecated arguments in `train_spectra()`, `test_spectra()`, and `save_model()` now throw errors instead of warnings. In `save_model()` these are `save.model`, `wavelengths`, `autoselect.preprocessing`, and `preprocessing.method`.
 * `kernlab` is now listed under `Suggests`; it is required at runtime by the `svmLinear` and `svmRadial` model methods.
-* `train_spectra()` and `test_spectra()` now return variable importance for `svmLinear` models. Importance is computed from the primal weight vector (absolute values of `w = X_sv^T * alpha`).
+* `train_spectra()` and `test_spectra()` now return variable importance for `svmLinear` regression models. Importance is computed from the primal weight vector (absolute values of `w = X_sv^T * alpha`).
 
 # waves 0.2.7
 

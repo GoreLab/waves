@@ -27,9 +27,11 @@ location where the trained model ("(model.name).Rds") was saved as output
 by the \code{\link{save_model}} function.}
 
 \item{model.method}{Model type to use for training. Valid options include:
-\itemize{ \item "pls": Partial least squares regression (Default) \item
+\itemize{ \item "pls": Partial least squares (Default) \item
 "rf": Random forest \item "svmLinear": Support vector machine with linear
-kernel \item "svmRadial": Support vector machine with radial kernel }}
+kernel \item "svmRadial": Support vector machine with radial kernel }
+All four methods support both regression (numeric \code{reference}) and
+classification (factor \code{reference}).}
 
 \item{wavelengths}{DEPRECATED \code{wavelengths} is no
 longer supported; this information is now inferred from \code{input.data}
@@ -38,7 +40,8 @@ column names}
 \value{
 \code{data.frame} object of predictions for each sample (row). First
   column is unique identifier supplied by \code{input.data} and second is
-  predicted values
+  predicted values. For a regression model the predictions are numeric; for a
+  classification model they are the predicted class labels.
 }
 \description{
 Loads an existing model and cross-validation performance
