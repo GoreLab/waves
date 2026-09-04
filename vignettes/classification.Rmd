@@ -1,0 +1,330 @@
+---
+title: "Classification with waves"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Classification with waves}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 6,
+  fig.align = "center",
+  warning = FALSE,
+  message = FALSE
+)
+```
+
+```{r setup, message=FALSE, warning=FALSE}
+library(waves)
+library(magrittr)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+```
+
+## Introduction
+
+The original `waves` workflow predicts continuous traits like dry matter content or protein concentration ("regression"). As of v0.3.0, `waves` can also train classification models, where the goal is to sort samples into categories: haploid or diploid kernels, resistant or susceptible plants, samples above or below a quality threshold.
+
+You don't need a different function or an extra argument. `waves` looks at the type of your `reference` column and trains a classifier if it is a `factor`.
+
+| `reference` column | What `waves` trains  |
+|--------------------|----------------------|
+| `numeric`          | Regression model     |
+| `factor`           | Classification model |
+
+Classification works with `train_spectra()`, `test_spectra()`, `save_model()`, and `predict_spectra()`, and with all four algorithms (`pls`, `rf`, `svmLinear`, and `svmRadial`). Pretreatment and cross-validation schemes behave exactly as they do for regression, so this vignette covers only what changes: how to format a categorical reference, and how to read the performance statistics that come back.
+
+If you haven't used `waves` before or are looking for more information about regression, start with `vignette("waves")`.
+
+## 1. Format your data
+
+Format your data as you would for regression, with unique identifiers in the first column, reference values in the second, and spectral columns whose names start with "X". The one difference is that `reference` must be a `factor` for classification modeling.
+
+The example dataset `ikeogu.2017` contains only continuous traits, so we'll make a categorical reference by splitting cassava dry matter content at its median. If you have a trait that is already categorical, use it directly rather than binning a continuous measurement, which throws away information.
+
+```{r prep}
+ikeogu.2017.prepped <- ikeogu.2017 %>%
+  dplyr::rename(unique.id = sample.id,
+                reference = DMC.oven) %>%
+  dplyr::select(unique.id, reference, dplyr::starts_with("X")) %>%
+  na.omit()
+
+# Split the continuous trait into two classes
+dmc.median <- median(ikeogu.2017.prepped$reference)
+
+ikeogu.class <- ikeogu.2017.prepped %>%
+  dplyr::mutate(reference = factor(ifelse(reference >= dmc.median,
+                                          "high", "low"),
+                                   levels = c("low", "high")))
+
+class(ikeogu.class$reference)
+table(ikeogu.class$reference)
+```
+
+Note that your class labels need to be valid R names. Labels that start with a number or contain spaces, like `"1"` or `"top 50%"`, will throw an error during training.
+
+## 2. Evaluate your spectra with `test_spectra()`
+
+Train and evaluate a classifier exactly as you would a regression model. All of the usual arguments apply, including `pretreatment`, `num.iterations`, `k.folds`, `cv.scheme`, and `model.method`.
+
+```{r train}
+class.results <- ikeogu.class %>%
+  test_spectra(
+    train.data = .,
+    tune.length = 3,
+    num.iterations = 3,
+    pretreatment = 1
+  )
+```
+
+`test_spectra()` outputs a list with five objects, the same five you get from a regression model: `model`, `summary.model.performance`, `model.performance`, `predictions`, and `importance`.
+
+**Please note:** the statistics reported inside `model.performance` and `summary.model.performance` are not the same ones you get from a regression model. Section [2.1](#2.1. Classification performance statistics) lists what you get instead.
+
+### 2.1. Classification performance statistics
+
+For regression, `model.performance` reports RMSE<sub>p</sub>, R<sup>2</sup><sub>p</sub>, RPD, and the several other statistics listed in `vignette("waves")`. For a classifier you get these instead, one row per training iteration:
+
+```{r performance}
+class.results$model.performance
+```
+
+Two of these statistics describe how well the predicted and observed classes agree overall:
+
+| Statistic | Description                                              |
+|-----------|----------------------------------------------------------|
+| Accuracy  | Proportion of test set samples classified correctly       |
+| Kappa     | Accuracy corrected for the agreement expected by chance    |
+
+The remaining eight describe performance for one class in particular, called the positive class. Section [2.2](#2.2. Which class is "positive"?) explains how `waves` decides which class that is.
+
+| Statistic        | Description                                                                     |
+|------------------|---------------------------------------------------------------------------------|
+| Sensitivity      | Proportion of true positives that were correctly identified                      |
+| Specificity      | Proportion of true negatives that were correctly identified                      |
+| PPV              | Positive predictive value: proportion of positive predictions that were correct  |
+| NPV              | Negative predictive value: proportion of negative predictions that were correct  |
+| F1               | Harmonic mean of Sensitivity and PPV                                             |
+| BalancedAccuracy | Mean of Sensitivity and Specificity                                              |
+| FDR              | False discovery rate: proportion of positive predictions that were wrong (1 - PPV) |
+| FNR              | False negative rate: proportion of true positives that were missed (1 - Sensitivity) |
+
+All ten are calculated on the held out test set of each iteration using `caret::confusionMatrix()`. You also get `AccuracyCV` and `KappaCV`, which are Accuracy and Kappa measured during training by resampling instead of on the test set (k-fold cross-validation for `pls`, `svmLinear`, and `svmRadial`; out-of-bag for `rf`).
+
+FDR and FNR can be calculated from PPV and Sensitivity, but `waves` reports them as their own columns because they are the standard terms in sorting and screening work. Section [4](#4. Watch out for imbalanced classes) covers when to pay attention to them.
+
+`summary.model.performance` collapses all of this across iterations into means, standard deviations, and modes, the same way it does for regression:
+
+```{r summary}
+class.results$summary.model.performance
+```
+
+Predictions come back as class labels instead of numbers:
+
+```{r predictions}
+head(class.results$predictions)
+```
+
+### 2.2. Which class is "positive"?
+
+Sensitivity, Specificity, PPV, NPV, F1, BalancedAccuracy, FDR, and FNR are all calculated with respect to one class. `waves` uses the first level of your `reference` factor, behavior inherited from `caret` and base R.
+
+```{r positive_class}
+levels(ikeogu.class$reference)
+```
+
+Here `"low"` is the positive class, so Sensitivity is the proportion of low dry matter samples we correctly found, and FDR is the proportion of samples we called low that were really high.
+
+If you flip the level order, these statistics flip with it, so put the class you actually want to detect first:
+
+```{r relevel, eval=FALSE}
+dplyr::mutate(ikeogu.class,
+              reference = factor(reference, levels = c("high", "low")))
+```
+
+To make this easy to catch, `waves` tells you which class it is using when `verbose = TRUE`:
+
+```{r positive_class_message, eval=FALSE}
+train_spectra(ikeogu.class, num.iterations = 3, tune.length = 3, verbose = TRUE)
+#> Classification task detected. Positive class: 'low' (first level of
+#> reference). Reorder levels to change it.
+```
+
+With more than two classes there is no single positive class, so `waves` calculates each statistic for every class and averages them. You get the same columns either way.
+
+### 2.3. A note on Kappa
+
+Accuracy on its own doesn't account for the agreement you would get by guessing. Kappa corrects for that:
+
+$$\kappa = \frac{p_o - p_e}{1 - p_e}$$
+
+where $p_o$ is the observed accuracy and $p_e$ is the accuracy you would expect from random assignment, given how common each class is. Kappa is 1 for perfect agreement, 0 when the model does no better than chance, and negative when it does worse.
+
+With two classes of equal size, chance accuracy is about 0.5, so an accuracy of 0.75 works out to a Kappa of about 0.5.
+
+## 3. Variable importance
+
+The `importance` object tells you which wavelengths the model relied on. For classification it is available for `rf` and `pls`.
+
+```{r importance}
+class.results$importance[, 1:6]
+```
+
+If `model.method` is "svmLinear" or "svmRadial", this list item is `NULL`. The weight vector approach `waves` uses for `svmLinear` regression doesn't carry over to the coefficients `kernlab` produces for classification, so use `rf` or `pls` when you need importance from a classifier.
+
+Note that for multi-class models, `caret` returns a separate importance value per class when `model.method` is "pls". `waves` averages these into one value per wavelength so the output has the same shape no matter how many classes you have.
+
+Plotting importance against wavelength shows which regions of the spectrum did the work:
+
+```{r importance_plot, fig.height=3.5}
+class.results$importance %>%
+  dplyr::select(dplyr::starts_with("X")) %>%
+  tidyr::pivot_longer(cols = dplyr::everything(),
+                      names_to = "wavelength",
+                      values_to = "importance") %>%
+  dplyr::mutate(wavelength = as.numeric(gsub("X", "", wavelength))) %>%
+  dplyr::group_by(wavelength) %>%
+  dplyr::summarise(importance = mean(importance), .groups = "drop") %>%
+  ggplot(aes(x = wavelength, y = importance)) +
+  geom_line() +
+  labs(x = "Wavelength (nm)", y = "Importance") +
+  theme_minimal()
+```
+
+## 4. Watch out for imbalanced classes
+
+Our two classes so far have been about the same size. That often isn't true in practice, and when the class you care about is rare, Accuracy stops telling you anything useful.
+
+Here is the same spectral data with the positive class cut down to about 10% of samples:
+
+```{r imbalanced}
+threshold <- quantile(ikeogu.2017.prepped$reference, 0.90)
+
+ikeogu.imbalanced <- ikeogu.2017.prepped %>%
+  dplyr::mutate(reference = factor(ifelse(reference >= threshold,
+                                          "high", "low"),
+                                   levels = c("high", "low")))
+
+table(ikeogu.imbalanced$reference)
+```
+
+```{r imbalanced_train}
+imbalanced.results <- ikeogu.imbalanced %>%
+  test_spectra(
+    train.data = .,
+    tune.length = 3,
+    num.iterations = 3,
+    pretreatment = 1
+  )
+
+imbalanced.results$model.performance[, c("Accuracy", "Kappa",
+                                         "Sensitivity", "FDR", "FNR")]
+```
+
+Accuracy is about 0.90, which looks fine until you check Sensitivity, which is 0, and FNR, which is 1. The model found none of the positive class. It assigned everything to the majority class, and that scores 90% when 90% of your samples belong to it. Kappa near 0 confirms it is doing no better than chance.
+
+Note that PPV and FDR come back as `NA` here rather than 0. Both divide by the number of positive predictions, so they are undefined when a model never predicts the positive class. An `NA` in those columns is itself a useful signal.
+
+### 4.1. When your two error types cost different amounts
+
+Accuracy and Kappa summarize overall agreement, but they can't tell you *which* kind of mistake a model is making. In sorting and screening work, the two kinds usually don't cost the same.
+
+Consider a workflow that selects a rare target class out of a larger population. A false positive passes an unwanted sample on to the next stage, where it consumes the same resources a true positive would. A false negative leaves a target sample behind, reducing the number you recover, though this can often be offset by screening a larger population. Where the two errors carry different costs, evaluate FDR and FNR separately. You may want to accept a higher FNR in order to keep FDR low, and no single accuracy value can capture that tradeoff.
+
+A few things to try when your classes are imbalanced:
+
+  - Set `best.model.metric` to "Kappa" instead of "Accuracy", since Kappa discounts the agreement you'd get from always guessing the majority class
+  - Look at BalancedAccuracy, which weights both classes equally
+  - Judge models against FDR and FNR targets you set from what each error actually costs, rather than against an accuracy cutoff
+  - Consider resampling your training set to match the class balance you expect to see in practice
+
+## 5. Choose the best model with `best.model.metric`
+
+`best.model.metric` decides which model wins. Which values it accepts depends on the task and on the function you're calling.
+
+| Function                              | Regression              | Classification                                                        |
+|---------------------------------------|-------------------------|------------------------------------------------------------------------|
+| `train_spectra()`, `test_spectra()`   | "RMSE", "Rsquared"      | "Accuracy", "Kappa"                                                    |
+| `save_model()`                        | "RMSE", "Rsquared"      | "Accuracy", "Kappa", "F1", "BalancedAccuracy", "FDR", "FNR"            |
+
+In `train_spectra()` and `test_spectra()`, this argument picks among the tuning candidates during training. That step is handled by `caret`, whose default summary function only computes Accuracy and Kappa, which is why those are your only options.
+
+```{r metric, eval=FALSE}
+ikeogu.class %>%
+  test_spectra(
+    train.data = .,
+    tune.length = 3,
+    num.iterations = 3,
+    pretreatment = 1,
+    best.model.metric = "Kappa"
+  )
+```
+
+The default is "RMSE". If you leave it alone and hand `waves` a factor reference, it quietly switches to "Accuracy" instead of erroring, so scripts you wrote for regression keep running. Going the other way, passing "Accuracy" with a numeric reference, is an error, because there's no sensible swap to make.
+
+`save_model()` uses `best.model.metric` for a second job: picking the best pretreatment when you supply more than one. That choice comes from the reported summary statistics rather than from `caret`, so you can rank on any of the classification statistics. Error rates ("RMSE", "FDR", "FNR") are minimized and everything else is maximized, so you don't have to remember which direction is better.
+
+```{r select_fdr, eval=FALSE}
+# Rank all 13 pretreatments by false discovery rate instead of accuracy
+ikeogu.class %>%
+  save_model(
+    df = .,
+    write.model = FALSE,
+    pretreatment = 1:13,
+    tune.length = 3,
+    num.iterations = 3,
+    best.model.metric = "FDR"
+  )
+```
+
+Note that if you give `save_model()` a metric other than Accuracy or Kappa, it ranks pretreatments on your metric but still tunes within each model on Kappa, since that's `caret`'s limit. It reports this when `verbose = TRUE`.
+
+## 6. Save and predict
+
+`save_model()` and `predict_spectra()` work the same as they do for regression, described in sections 6 and 7 of `vignette("waves")`. The only difference is that `predict_spectra()` hands back class labels instead of numbers.
+
+```{r save_predict, eval=FALSE}
+model.dir <- tempdir()
+
+saved <- ikeogu.class %>%
+  save_model(
+    df = .,
+    write.model = TRUE,
+    pretreatment = 1,
+    model.save.folder = model.dir,
+    model.name = "dmc_class_model",
+    tune.length = 3,
+    num.iterations = 3
+  )
+
+predictions <- ikeogu.class %>%
+  dplyr::select(unique.id, dplyr::starts_with("X")) %>%
+  predict_spectra(
+    input.data = .,
+    model.stats.location = file.path(model.dir, "dmc_class_model_stats.csv"),
+    model.location = file.path(model.dir, "dmc_class_model.Rds")
+  )
+
+head(predictions)
+```
+
+## Summary
+
+Give `waves` a `reference` column that is a `factor` and everything else adjusts on its own. Here is what differs from regression:
+
+|                                        | Regression                                          | Classification                                                                       |
+|----------------------------------------|-----------------------------------------------------|--------------------------------------------------------------------------------------|
+| `reference` column                     | `numeric`                                           | `factor`                                                                             |
+| Test set statistics                    | RMSEp, R2p, RPD, RPIQ, CCC, Bias, SEP, R2sp         | Accuracy, Kappa, Sensitivity, Specificity, PPV, NPV, F1, BalancedAccuracy, FDR, FNR  |
+| Cross-validation statistics            | RMSEcv, R2cv                                        | AccuracyCV, KappaCV                                                                  |
+| `best.model.metric` during tuning      | "RMSE", "Rsquared"                                  | "Accuracy", "Kappa"                                                                  |
+| Extra metrics in `save_model()`        | none                                                | "F1", "BalancedAccuracy", "FDR", "FNR"                                               |
+| `predict_spectra()` output             | Numeric values                                      | Class labels                                                                         |
+| Variable importance available for      | "pls", "rf", "svmLinear"                            | "pls", "rf"                                                                          |
+
+Please report any bugs or feature requests by opening issues in the [`waves` repository](https://github.com/GoreLab/waves).

@@ -8,9 +8,17 @@ cls_df <- ikeogu.2017 %>%
   dplyr::select(unique.id, reference, dplyr::starts_with("X")) %>%
   na.omit()
 .brks <- stats::quantile(cls_df$reference, probs = c(0, 1/3, 2/3, 1))
+.continuous_ref <- cls_df$reference
 cls_df$reference <- cut(cls_df$reference, breaks = .brks,
                         include.lowest = TRUE,
                         labels = c("low", "med", "high"))
+
+# Two-class version of the same data, for binary-specific behavior
+bin_df <- cls_df
+bin_df$reference <- factor(
+  ifelse(.continuous_ref >= stats::median(.continuous_ref), "high", "low"),
+  levels = c("low", "high")
+)
 
 # ── Task detection ─────────────────────────────────────────────────────────────
 
@@ -44,6 +52,71 @@ test_that("train_spectra classification produces a Classification model", {
   )
   expect_s3_class(result$model, "train")
   expect_equal(result$model$modelType, "Classification")
+})
+
+# ── Class-specific metrics ─────────────────────────────────────────────────────
+
+test_that("classification returns class-specific metrics", {
+  skip_on_cran()
+  result <- suppressWarnings(
+    train_spectra(cls_df, num.iterations = 2, tune.length = 3,
+                  model.method = "pls", verbose = FALSE)
+  )
+  expect_true(all(c("Sensitivity", "Specificity", "PPV", "NPV", "F1",
+                    "BalancedAccuracy", "FDR", "FNR") %in%
+                    names(result$model.performance)))
+})
+
+test_that("FDR and FNR are the complements of PPV and Sensitivity", {
+  skip_on_cran()
+  result <- suppressWarnings(
+    train_spectra(cls_df, num.iterations = 2, tune.length = 3,
+                  model.method = "pls", verbose = FALSE)
+  )
+  perf <- result$model.performance
+  expect_equal(perf$FDR, 1 - perf$PPV)
+  expect_equal(perf$FNR, 1 - perf$Sensitivity)
+})
+
+test_that("classification metrics stay in [0, 1]", {
+  skip_on_cran()
+  result <- suppressWarnings(
+    train_spectra(cls_df, num.iterations = 2, tune.length = 3,
+                  model.method = "pls", verbose = FALSE)
+  )
+  for (m in c("Accuracy", "Sensitivity", "Specificity", "PPV", "NPV",
+              "F1", "BalancedAccuracy", "FDR", "FNR")) {
+    vals <- result$model.performance[[m]]
+    vals <- vals[!is.na(vals)]
+    expect_true(all(vals >= 0 & vals <= 1), info = m)
+  }
+})
+
+test_that("multi-class output has the same columns as binary", {
+  skip_on_cran()
+  binary <- suppressWarnings(
+    train_spectra(bin_df, num.iterations = 2, tune.length = 3,
+                  model.method = "pls", verbose = FALSE)
+  )
+  multi <- suppressWarnings(
+    train_spectra(cls_df, num.iterations = 2, tune.length = 3,
+                  model.method = "pls", verbose = FALSE)
+  )
+  expect_identical(names(binary$model.performance),
+                   names(multi$model.performance))
+  expect_equal(nrow(binary$model.performance),
+               nrow(multi$model.performance))
+})
+
+test_that("verbose reports the positive class", {
+  skip_on_cran()
+  expect_output(
+    suppressWarnings(
+      train_spectra(cls_df, num.iterations = 1, tune.length = 3,
+                    model.method = "pls", verbose = TRUE)
+    ),
+    "Positive class"
+  )
 })
 
 # ── All model methods ──────────────────────────────────────────────────────────

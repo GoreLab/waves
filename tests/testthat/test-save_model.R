@@ -66,6 +66,57 @@ test_that("save_model stats have the same shape for one or many pretreatments", 
   expect_identical(names(one$best.model.stats), names(many$best.model.stats))
 })
 
+# ── Metric selection helpers ───────────────────────────────────────────────────
+
+test_that("error rates are minimized and agreement metrics maximized", {
+  expect_true(waves:::metric_is_minimized("RMSE"))
+  expect_true(waves:::metric_is_minimized("FDR"))
+  expect_true(waves:::metric_is_minimized("FNR"))
+  expect_false(waves:::metric_is_minimized("Accuracy"))
+  expect_false(waves:::metric_is_minimized("Kappa"))
+  expect_false(waves:::metric_is_minimized("F1"))
+  expect_false(waves:::metric_is_minimized("Rsquared"))
+})
+
+test_that("metric_column maps regression metrics to their column names", {
+  expect_equal(waves:::metric_column("RMSE", "regression"), "RMSEp_mean")
+  expect_equal(waves:::metric_column("Rsquared", "regression"), "R2p_mean")
+  expect_equal(waves:::metric_column("FDR", "classification"), "FDR_mean")
+  expect_equal(waves:::metric_column("Accuracy", "classification"),
+               "Accuracy_mean")
+})
+
+test_that("save_model accepts the broader classification selection metrics", {
+  skip_on_cran()
+  cls <- test_df
+  cls$reference <- factor(
+    ifelse(cls$reference >= stats::median(cls$reference), "high", "low"),
+    levels = c("low", "high")
+  )
+  for (m in waves:::classification_selection_metrics()) {
+    expect_no_error(
+      save_model(cls, write.model = FALSE, pretreatment = 1:2,
+                 tune.length = 3, num.iterations = 2,
+                 best.model.metric = m, verbose = FALSE)
+    )
+  }
+})
+
+test_that("save_model rejects metrics that are not reported", {
+  skip_on_cran()
+  cls <- test_df
+  cls$reference <- factor(
+    ifelse(cls$reference >= stats::median(cls$reference), "high", "low"),
+    levels = c("low", "high")
+  )
+  expect_error(
+    save_model(cls, write.model = FALSE, pretreatment = 1:2,
+               num.iterations = 2, best.model.metric = "RPD",
+               verbose = FALSE),
+    "best.model.metric"
+  )
+})
+
 # ── Deprecated arguments now error ─────────────────────────────────────────────
 
 test_that("save_model deprecated arguments throw errors", {

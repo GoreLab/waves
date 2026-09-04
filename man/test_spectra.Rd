@@ -183,9 +183,16 @@ set to `pls`, `rf`, or `svmLinear`.}
   }
 
 For \strong{classification} (factor reference), the performance
-\code{data.frame}s instead report \strong{Accuracy} and \strong{Kappa}
-(test-set) and \strong{AccuracyCV} and \strong{KappaCV} (cross-validation),
-alongside the tuned parameters.
+\code{data.frame}s instead report \strong{Accuracy}, \strong{Kappa},
+\strong{Sensitivity}, \strong{Specificity}, \strong{PPV}, \strong{NPV},
+\strong{F1}, \strong{BalancedAccuracy}, \strong{FDR}, and \strong{FNR}
+(test-set), plus \strong{AccuracyCV} and \strong{KappaCV}
+(cross-validation), alongside the tuned parameters. The class-specific
+statistics matter when classes are imbalanced, where accuracy alone can look
+strong for a model that only predicts the majority class. The positive class
+is the first level of the \code{reference} factor. See
+\code{\link{train_spectra}} for full definitions and
+\code{vignette("classification")} for a worked example.
 
 For \strong{regression}, `summary.model.performance` and `model.performance`
 \code{data.frames} summary statistics include:

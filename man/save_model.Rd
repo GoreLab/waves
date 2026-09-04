@@ -67,10 +67,20 @@ provided, will save to working directory.}
 \item{model.name}{Name that model will be saved as in
 \code{model.save.folder}. Default is "PredictionModel".}
 
-\item{best.model.metric}{Metric used to decide which model is best. For
-regression, must be either "RMSE" or "Rsquared". For classification, must
-be either "Accuracy" or "Kappa". The regression default of "RMSE" is
-automatically switched to "Accuracy" when \code{reference} is a factor.}
+\item{best.model.metric}{Metric used to choose the best pretreatment when
+  several are supplied, and to select the best model during tuning. For
+  regression, must be "RMSE" or "Rsquared". For classification, may be any of
+  "Accuracy", "Kappa", "F1", "BalancedAccuracy", "FDR", or "FNR". Error rates
+  ("RMSE", "FDR", "FNR") are minimized and all others are maximized.
+
+  Note that \code{caret} can only tune within a model on Accuracy or Kappa.
+  If a broader classification metric is requested, pretreatments are ranked on
+  that metric while tuning inside each model uses Kappa, which unlike
+  Accuracy is not inflated by majority-class guessing. This substitution is
+  reported when \code{verbose = TRUE}. Selecting on "FDR" or "FNR" is useful
+  when the two error types carry different costs, as in screening
+  applications where a false positive wastes downstream resources but a false
+  negative only reduces yield.}
 
 \item{k.folds}{Number indicating the number of folds for k-fold
 cross-validation during model training. Default is 5.}

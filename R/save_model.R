@@ -11,6 +11,20 @@
 #' @inheritParams test_spectra
 #' @inheritParams train_spectra
 #' @inheritParams pretreat_spectra
+#' @param best.model.metric Metric used to choose the best pretreatment when
+#'   several are supplied, and to select the best model during tuning. For
+#'   regression, must be "RMSE" or "Rsquared". For classification, may be any of
+#'   "Accuracy", "Kappa", "F1", "BalancedAccuracy", "FDR", or "FNR". Error rates
+#'   ("RMSE", "FDR", "FNR") are minimized and all others are maximized.
+#'
+#'   Note that \code{caret} can only tune within a model on Accuracy or Kappa.
+#'   If a broader classification metric is requested, pretreatments are ranked on
+#'   that metric while tuning inside each model uses Kappa, which unlike
+#'   Accuracy is not inflated by majority-class guessing. This substitution is
+#'   reported when \code{verbose = TRUE}. Selecting on "FDR" or "FNR" is useful
+#'   when the two error types carry different costs, as in screening
+#'   applications where a false positive wastes downstream resources but a false
+#'   negative only reduces yield.
 #' @param write.model If \code{TRUE}, the trained model will be saved in .Rds
 #'   format to the location specified by \code{model.save.folder}. If
 #'   \code{FALSE}, the best model will be output by the function but will not
@@ -124,13 +138,30 @@ save_model <- function(df,
 
   # Error handling
   if (task == "classification") {
-    if (!(best.model.metric %in% c("Accuracy", "Kappa"))) {
-      rlang::abort('For classification (factor reference), best.model.metric
-                   must be either "Accuracy" or "Kappa".')
+    if (!(best.model.metric %in% classification_selection_metrics())) {
+      rlang::abort(paste0(
+        "For classification (factor reference), best.model.metric must be one ",
+        "of: ", paste(classification_selection_metrics(), collapse = ", "), "."
+      ))
     }
   } else {
     if (!(best.model.metric %in% c("RMSE", "Rsquared"))) {
       rlang::abort('best.model.metric must be either "RMSE" or "Rsquared"')
+    }
+  }
+
+  # save_model() ranks pretreatments on any reported metric, but caret can only
+  # tune on Accuracy or Kappa with its default summary function. When a broader
+  # metric is requested, tune on Kappa (which, unlike Accuracy, is not inflated
+  # by majority-class guessing) and rank pretreatments on the requested metric.
+  tuning.metric <- best.model.metric
+  if (task == "classification" && !(best.model.metric %in% c("Accuracy", "Kappa"))) {
+    tuning.metric <- "Kappa"
+    if (verbose) {
+      cat(paste0(
+        "Selecting the best pretreatment by ", best.model.metric,
+        "; tuning within each model on Kappa.\n"
+      ))
     }
   }
 
@@ -163,7 +194,7 @@ save_model <- function(df,
     tune.length = tune.length,
     model.method = model.method,
     stratified.sampling = stratified.sampling,
-    best.model.metric = best.model.metric,
+    best.model.metric = tuning.metric,
     cv.scheme = cv.scheme,
     trial1 = trial1,
     trial2 = trial2,
@@ -189,17 +220,25 @@ save_model <- function(df,
     # Use results data frame to determine best pretreatment technique
     results.df <- training.results$summary.model.performance
     
-    best.type.num <- if (task == "classification") {
-      # Higher Accuracy/Kappa is better
-      ifelse(best.model.metric == "Kappa",
-        which.max(results.df$Kappa_mean),
-        which.max(results.df$Accuracy_mean)
-      )
+    # Rank on the requested metric, minimizing error rates (RMSE, FDR, FNR)
+    # and maximizing everything else.
+    metric.col <- metric_column(best.model.metric, task = task)
+    if (!(metric.col %in% names(results.df))) {
+      rlang::abort(paste0("Column '", metric.col,
+                          "' not found in summary statistics."))
+    }
+    metric.values <- results.df[[metric.col]]
+    if (all(is.na(metric.values))) {
+      rlang::abort(paste0(
+        "All values of ", best.model.metric, " are NA, so the best ",
+        "pretreatment cannot be chosen. This happens when a model never ",
+        "predicts the positive class. Try a different metric."
+      ))
+    }
+    best.type.num <- if (metric_is_minimized(best.model.metric)) {
+      which.min(metric.values)
     } else {
-      ifelse(best.model.metric == "RMSE",
-        which.min(results.df$RMSEp_mean),
-        which.max(results.df$R2p_mean)
-      )
+      which.max(metric.values)
     }
     
     # Set chosen model as best.model for export

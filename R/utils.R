@@ -130,6 +130,104 @@ handle_deprecations <- function(function_name,
   }
 }
 
+#' Internal: extract class-specific metrics from a confusion matrix
+#'
+#' Pulls the per-class statistics that `caret::confusionMatrix()` already
+#' computes and returns them as a flat, fixed-shape list. Accuracy alone is a
+#' poor summary when classes are imbalanced, because a model that always
+#' predicts the majority class scores well while learning nothing. These
+#' metrics describe the two error types separately.
+#'
+#' For a two-class problem the statistics refer to the positive class (the
+#' first level of the reference factor). For more than two classes, `caret`
+#' reports one value per class and these are macro-averaged, so the returned
+#' columns are the same either way.
+#'
+#' `FDR` and `FNR` are reported directly because they are the conventional
+#' framing in screening and sorting applications, where the two error types
+#' carry different costs. They are simple complements of the corresponding
+#' `caret` statistics: `FDR = 1 - PPV` and `FNR = 1 - Sensitivity`.
+#'
+#' @param cm A `confusionMatrix` object
+#' @return Named `list` of Sensitivity, Specificity, PPV, NPV, F1,
+#'   BalancedAccuracy, FDR, and FNR
+#' @keywords internal
+#' @noRd
+classification_metrics <- function(cm) {
+  by.class <- cm$byClass
+
+  # Binary gives a named vector; multi-class gives one row per class.
+  # Some statistics are undefined rather than zero when a class is never
+  # predicted (PPV is 0/0 if there are no positive predictions), which caret
+  # returns as NaN. Report those as NA, R's conventional "not available".
+  pull <- function(stat) {
+    value <- if (is.matrix(by.class)) {
+      mean(by.class[, stat], na.rm = TRUE)
+    } else {
+      unname(by.class[stat])
+    }
+    if (is.nan(value)) NA_real_ else value
+  }
+
+  sensitivity <- pull("Sensitivity")
+  ppv <- pull("Pos Pred Value")
+
+  list(
+    Sensitivity = sensitivity,
+    Specificity = pull("Specificity"),
+    PPV = ppv,
+    NPV = pull("Neg Pred Value"),
+    F1 = pull("F1"),
+    BalancedAccuracy = pull("Balanced Accuracy"),
+    FDR = 1 - ppv,
+    FNR = 1 - sensitivity
+  )
+}
+
+#' Internal: metrics available for choosing among pretreatments
+#'
+#' [save_model()] selects the best pretreatment from a table of summary
+#' statistics, so it can rank on any reported metric. This is a broader set
+#' than `caret` can tune on during training, where the default summary function
+#' produces only Accuracy and Kappa.
+#'
+#' @return Character vector of valid classification selection metrics
+#' @keywords internal
+#' @noRd
+classification_selection_metrics <- function() {
+  c("Accuracy", "Kappa", "F1", "BalancedAccuracy", "FDR", "FNR")
+}
+
+#' Internal: is a lower value better for this metric?
+#'
+#' Error rates are minimized; agreement statistics are maximized.
+#'
+#' @param metric Metric name
+#' @return `TRUE` if smaller values indicate a better model
+#' @keywords internal
+#' @noRd
+metric_is_minimized <- function(metric) {
+  metric %in% c("RMSE", "FDR", "FNR")
+}
+
+#' Internal: summary column holding the mean of a metric
+#'
+#' Most metric names match their column name directly, but two regression
+#' metrics do not: `best.model.metric = "RMSE"` is reported as `RMSEp` and
+#' `"Rsquared"` as `R2p`.
+#'
+#' @param metric Metric name
+#' @param task Either `"regression"` or `"classification"`
+#' @return Column name in a widened summary `data.frame`
+#' @keywords internal
+#' @noRd
+metric_column <- function(metric, task = "regression") {
+  if (task == "regression") {
+    metric <- switch(metric, RMSE = "RMSEp", Rsquared = "R2p", metric)
+  }
+  paste0(metric, "_mean")
+}
+
 #' Internal: widen a summary performance data.frame to one row
 #'
 #' Collapses the three-row (mean/sd/mode) summary produced by [train_spectra()]
@@ -625,12 +723,25 @@ calculate_performance <- function(predicted.values,
   # Classification path -------------------------------------------------------
   if (task == "classification") {
     pred.factor <- factor(predicted.values, levels = levels(reference.values))
-    cm <- caret::confusionMatrix(pred.factor, reference.values)
+    # The positive class is the first level of the reference factor, matching
+    # the caret and base R convention. train_spectra() reports it when
+    # verbose = TRUE so an unintended level order is visible.
+    cm <- caret::confusionMatrix(pred.factor, reference.values,
+                                 positive = levels(reference.values)[1])
+    class.metrics <- classification_metrics(cm)
 
     results.df <- data.frame(
       Iteration = iteration,
       Accuracy = unname(cm$overall["Accuracy"]),
       Kappa = unname(cm$overall["Kappa"]),
+      Sensitivity = class.metrics$Sensitivity,
+      Specificity = class.metrics$Specificity,
+      PPV = class.metrics$PPV,
+      NPV = class.metrics$NPV,
+      F1 = class.metrics$F1,
+      BalancedAccuracy = class.metrics$BalancedAccuracy,
+      FDR = class.metrics$FDR,
+      FNR = class.metrics$FNR,
       AccuracyCV = AccuracyCV,
       KappaCV = KappaCV,
       best.ncomp = best.ncomp,

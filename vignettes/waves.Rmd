@@ -124,6 +124,8 @@ Note that the following subsections describe functions that are called within `t
 
 Some of the arguments for this function are detailed below. A description of output is below under section [5.4](#5.4. Output). See `?test_spectra()` for more information on the arguments and output for this function.
 
+This example predicts a continuous trait, but the same functions will train a classifier if your reference values are categorical. Supply a `reference` column that is a `factor` and `waves` reports Accuracy and Kappa in place of the regression statistics. See `vignette("classification")` for details.
+
 ```{r run_test_spectra}
 results.list <- ikeogu.2017.prepped %>%
   dplyr::select(unique.id, reference, dplyr::starts_with("X")) %>%

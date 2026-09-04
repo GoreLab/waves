@@ -160,9 +160,40 @@ list of the following:
   }
   }
 For \strong{classification} (factor \code{reference}), the performance
-\code{data.frame}s instead report \strong{Accuracy} and \strong{Kappa}
-(test-set, via \code{caret::confusionMatrix}) and \strong{AccuracyCV} and
-\strong{KappaCV} (cross-validation), alongside the tuned parameters below.
+\code{data.frame}s report the following in place of the regression
+statistics. All test-set values are derived from
+\code{caret::confusionMatrix}.
+\itemize{
+  \item \strong{Accuracy}, the proportion of test-set samples classified
+  correctly
+  \item \strong{Kappa}, accuracy corrected for agreement expected by chance
+  \item \strong{Sensitivity}, the proportion of true positives correctly
+  identified (recall)
+  \item \strong{Specificity}, the proportion of true negatives correctly
+  identified
+  \item \strong{PPV}, positive predictive value (precision)
+  \item \strong{NPV}, negative predictive value
+  \item \strong{F1}, the harmonic mean of Sensitivity and PPV
+  \item \strong{BalancedAccuracy}, the mean of Sensitivity and Specificity
+  \item \strong{FDR}, false discovery rate, the proportion of positive
+  predictions that were wrong (\eqn{1 - PPV})
+  \item \strong{FNR}, false negative rate, the proportion of true positives
+  that were missed (\eqn{1 - Sensitivity})
+  \item \strong{AccuracyCV} and \strong{KappaCV}, the cross-validation
+  equivalents of Accuracy and Kappa
+}
+Accuracy is a poor summary on its own when classes are imbalanced, since a
+model that always predicts the majority class scores well while learning
+nothing. The class-specific statistics above separate the two error types,
+which matters when they carry different costs.
+
+The \strong{positive class} is the first level of the \code{reference}
+factor, matching the \code{caret} and base R convention. Reorder the levels
+to change it. When \code{verbose = TRUE} the positive class is reported at
+the start of training. For more than two classes, per-class statistics are
+macro-averaged so the output columns are the same regardless of class count.
+\code{PPV} and \code{FDR} are \code{NA} when a model makes no positive
+predictions, since they are undefined rather than zero in that case.
 
 Included \strong{regression} summary statistics:
 \itemize{
