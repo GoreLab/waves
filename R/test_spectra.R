@@ -105,7 +105,7 @@
 #'   test_spectra(
 #'     train.data = .,
 #'     tune.length = 3,
-#'     num.iterations = 3,
+#'     num.iterations = 2,
 #'     pretreatment = 1
 #'   )
 #' }

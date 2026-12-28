@@ -163,6 +163,7 @@ Wrapper that uses \code{\link{pretreat_spectra}},
 \examples{
 \donttest{
 library(magrittr)
+# num.iterations is set low to keep this example fast
 test.model <- ikeogu.2017 \%>\%
   dplyr::filter(study.name == "C16Mcal") \%>\%
   dplyr::rename(reference = DMC.oven,
@@ -172,10 +173,10 @@ test.model <- ikeogu.2017 \%>\%
   save_model(
     df = .,
     write.model = FALSE,
-    pretreatment = 1:13,
+    pretreatment = 1:2,
     model.name = "my_prediction_model",
     tune.length = 3,
-    num.iterations = 3
+    num.iterations = 1
   )
 summary(test.model$best.model)
 test.model$best.model.stats

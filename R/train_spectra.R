@@ -150,7 +150,7 @@
 #'   train_spectra(
 #'     df = .,
 #'     tune.length = 3,
-#'     num.iterations = 3,
+#'     num.iterations = 2,
 #'     best.model.metric = "RMSE",
 #'     stratified.sampling = TRUE
 #'   ) %>%
