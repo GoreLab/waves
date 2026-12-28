@@ -159,6 +159,8 @@ format_cv <- function(trial1,
     t1_summary <- trial1 %>%
       dplyr::group_by(.data$genotype) %>%
       dplyr::summarize(reference.mean = mean(.data$reference))
+    # Match the genotype order of t1, which train.index is used to subset
+    t1_summary <- t1_summary[match(t1$genotype, t1_summary$genotype), ]
     train.index <- caret::createDataPartition(
       y = t1_summary$reference.mean,
       p = proportion.train

@@ -214,3 +214,43 @@ test_that("format_cv test set is always a subset of trial1", {
   expect_true(all(cv.list$test.set$unique.id %in% trial_a$unique.id))
   expect_true(nrow(cv.list$test.set) < nrow(trial_a))
 })
+
+# ── Stratified sampling ────────────────────────────────────────────────────────
+
+test_that("stratified sampling is balanced when genotypes are not sorted", {
+  set.seed(5)
+  geno <- data.frame(unique.id = 1:40, genotype = sample(paste0("g", 1:40)),
+                     X1 = rnorm(40))
+  geno$reference <- as.numeric(sub("g", "", geno$genotype))
+  for (seed in 1:20) {
+    test.set <- format_cv(geno, geno, cv.scheme = "CV2", seed = seed)$test.set
+    quartiles <- table(cut(test.set$reference, c(0, 10, 20, 30, 40)))
+    expect_lte(diff(range(quartiles)), 1)
+  }
+})
+
+# ── Seeds with a CV scheme ─────────────────────────────────────────────────────
+
+test_that("seed changes the splits when a CV scheme is used", {
+  skip_on_cran()
+  ids <- lapply(c(1, 10), function(seed) {
+    train_spectra(num.iterations = 2, cv.scheme = "CV1", trial1 = trial_a,
+                  trial2 = trial_b, tune.length = 2, seed = seed,
+                  verbose = FALSE)$predictions$unique.id
+  })
+  expect_false(identical(ids[[1]], ids[[2]]))
+})
+
+test_that("CV00 model is not trained on the genotypes used to test it", {
+  skip_on_cran()
+  for (seed in c(1, 7)) {
+    result <- train_spectra(num.iterations = 1, cv.scheme = "CV00",
+                            trial1 = trial_a, trial2 = trial_b,
+                            tune.length = 2, seed = seed, verbose = FALSE)
+    tested <- trial_a$genotype[trial_a$unique.id %in%
+                                 result$predictions$unique.id]
+    trained.ids <- result$model$model$reference
+    expected <- trial_b[!trial_b$genotype %in% tested, ]
+    expect_equal(as.numeric(trained.ids), expected$reference)
+  }
+})

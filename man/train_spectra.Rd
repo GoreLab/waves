@@ -105,8 +105,8 @@ of the provided \code{train.data} will be used for testing. Default is
 \code{FALSE}.}
 
 \item{seed}{Integer to be used internally as input for \code{set.seed()}.
-Only used if \code{stratified.sampling = TRUE}. In all other cases, seed
-is set to the current iteration number. Default is 1.}
+If \code{stratified.sampling = FALSE} or \code{cv.scheme} is provided, the
+seed is increased by 1 for each iteration after the first. Default is 1.}
 
 \item{verbose}{If \code{TRUE}, the number of rows removed through filtering
 will be printed to the console. Default is \code{TRUE}.}

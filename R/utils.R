@@ -278,6 +278,7 @@ drop_unused_trial3 <- function(cv.scheme, trial3 = NULL) {
 #' @param cv.scheme Cross-validation scheme
 #' @param trial1,trial2,trial3 Trial data for CV scheme
 #' @param train.index Pre-calculated training indices (for stratified sampling)
+#' @param seed Seed for the first iteration, increased by 1 for each iteration after
 #' @return List containing train and test data for current iteration
 #' @keywords internal
 #' @importFrom caret createDataPartition
@@ -293,7 +294,8 @@ partition_data <- function(df,
                                      trial1 = NULL,
                                      trial2 = NULL,
                                      trial3 = NULL,
-                                     train.index = NULL) {
+                                     train.index = NULL,
+                                     seed = 1) {
   
   # Determine partition input
   if (is.null(test.data)) {
@@ -302,6 +304,10 @@ partition_data <- function(df,
     partition.input.df <- test.data
   }
   
+  if (!is.null(seed)) {
+    seed <- seed + iteration - 1
+  }
+
   partition.nrow <- nrow(partition.input.df)
   train.size <- round(proportion.train * partition.nrow)
   
@@ -319,7 +325,7 @@ partition_data <- function(df,
       cv.scheme = cv.scheme,
       stratified.sampling = stratified.sampling,
       proportion.train = proportion.train,
-      seed = iteration,
+      seed = seed,
       remove.genotype = TRUE
     )
     return(list(train = formatted.lists$train.set, test = formatted.lists$test.set))
@@ -338,7 +344,7 @@ partition_data <- function(df,
     }
   } else {
     # Random sample (not stratified)
-    set.seed(iteration)  # Different seed for each iteration
+    set.seed(seed)  # Different seed for each iteration
     train.idx <- sort(sample(
       x = seq_len(partition.nrow),
       size = train.size,

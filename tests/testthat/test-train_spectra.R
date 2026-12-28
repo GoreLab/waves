@@ -65,3 +65,14 @@ test_that("train_spectra SVM final model does not include unique.id as predictor
   expect_false("unique.id" %in% result$model$coefnames)
   expect_equal(length(result$model$coefnames), sum(startsWith(names(test_df), "X")))
 })
+
+# ── Seed ───────────────────────────────────────────────────────────────────────
+
+test_that("seed changes the splits when sampling is not stratified", {
+  skip_on_cran()
+  ids <- lapply(c(1, 10), function(seed) {
+    train_spectra(test_df, num.iterations = 2, tune.length = 2, seed = seed,
+                  stratified.sampling = FALSE, verbose = FALSE)$predictions$unique.id
+  })
+  expect_false(identical(ids[[1]], ids[[2]]))
+})
