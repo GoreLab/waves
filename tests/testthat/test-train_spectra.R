@@ -66,6 +66,50 @@ test_that("train_spectra SVM final model does not include unique.id as predictor
   expect_equal(length(result$model$coefnames), sum(startsWith(names(test_df), "X")))
 })
 
+# ── SVM variable importance ────────────────────────────────────────────────────
+
+test_that("svmLinear importance matches the weights of the fitted model", {
+  skip_on_cran()
+  skip_if_not_installed("kernlab")
+  small_df <- test_df[, c("reference", paste0("X", seq(400, 2400, 50)))]
+  spectra <- as.matrix(small_df[, -1])
+  set.seed(1)
+  result <- waves:::train_individual_model(small_df, spectra, "svmLinear",
+                                           tune.length = 1, k.folds = 3)
+  # Predictions from a linear model are a weighted sum of the scaled spectra, so
+  # regressing them on the scaled spectra recovers the weights
+  weights <- coef(lm(result$predictions ~ scale(spectra)))[-1]
+  expect_equal(result$importance$Overall / max(result$importance$Overall),
+               unname(abs(weights) / max(abs(weights))), tolerance = 1e-4)
+})
+
+# ── Performance statistics ─────────────────────────────────────────────────────
+
+test_that("performance statistics match direct calculations", {
+  skip_on_cran()
+  result <- train_spectra(test_df, num.iterations = 2, tune.length = 3,
+                          verbose = FALSE)
+  for (i in 1:2) {
+    pred <- result$predictions[result$predictions$Iteration == i, ]
+    stats <- result$model.performance[i, ]
+    error <- pred$predicted - pred$reference
+    expect_equal(stats$RMSEp, sqrt(mean(error^2)))
+    expect_equal(stats$Bias, mean(error))
+    expect_equal(stats$R2p, cor(pred$predicted, pred$reference)^2)
+    expect_equal(stats$R2sp, cor(pred$predicted, pred$reference,
+                                 method = "spearman")^2)
+  }
+})
+
+test_that("failed statistics are NA and do not change the user's environment", {
+  suppressWarnings(
+    result <- waves:::calculate_performance(c(1, 2), c(1, NA), 1, "pls",
+                                            unique.ids = 1:2)
+  )
+  expect_true(is.na(result$results$RMSEp))
+  expect_false(exists("spectacles.df", envir = globalenv(), inherits = FALSE))
+})
+
 # ── Seed ───────────────────────────────────────────────────────────────────────
 
 test_that("seed changes the splits when sampling is not stratified", {

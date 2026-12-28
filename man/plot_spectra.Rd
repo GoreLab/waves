@@ -40,9 +40,9 @@ metadata will be printed to the console. Default is \code{TRUE}.}
 \code{\link[ggplot2]{ggplot}}. Default is default
 \code{\link[ggplot2]{ggplot}} colors.}
 
-\item{alternate.title}{String to be used as plot title. If
+\item{alternate.title}{String to be used as plot title. If \code{NULL} and
 \code{detect.outliers} is \code{TRUE}, a descriptive title will be supplied.
-If \code{detect.outliers} is \code{FALSE}, default is no title will be used.}
+Default is no title.}
 
 \item{verbose}{If \code{TRUE}, the number of rows removed through filtering
 will be printed to the console. Default is \code{TRUE}.}
@@ -62,6 +62,12 @@ Generates a \code{\link[ggplot2]{ggplot}} object of given
  Mahalanobis distance is used to calculate outliers, which are both
  identified on the plot. Rows from the original dataframe are printed to the
  console for each outlier that is identified.
+}
+\details{
+Outliers are identified with the same cutoff as
+ \code{\link{filter_spectra}}, which is very conservative and will rarely flag
+ outliers. See the details section of \code{\link{filter_spectra}} for more
+ information.
 }
 \examples{
 \donttest{

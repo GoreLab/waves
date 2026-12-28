@@ -20,13 +20,13 @@ start with "X".}
 filtered according to squared Mahalanobis distance with a 95\% cutoff from
 a chi-square distribution with degrees of freedom = number of spectral
 columns. If \code{FALSE}, a column of squared Mahalanobis distances
-\code{h.distance} will be added to the right side of df and all rows will
+\code{h.distances} will be added between the metadata and spectra and all rows will
 be returned. Default is \code{TRUE}.}
 
 \item{return.distances}{boolean that determines whether a column of squared
 Mahalanobis distances will be included in output \code{data.frame}. If
 \code{TRUE}, a column of Mahalanobis distances for each row will be added
-to the right side of \code{df}. Default is \code{FALSE}.}
+between the metadata and spectra. Default is \code{FALSE}.}
 
 \item{num.col.before.spectra}{number of columns to the left of the spectral
 matrix in \code{df}. Default is 4.}
@@ -55,6 +55,11 @@ Determine Mahalanobis distances of observations (rows) within a
 This function uses a chi-square distribution with 95\% cutoff where
   degrees of freedom = number of wavelengths (columns) in the input
   \code{data.frame}.
+
+  Note that this cutoff is very conservative and outliers will rarely be
+  flagged. Distances are calculated with one of every \code{window.size}
+  wavelengths, but the cutoff is based on all wavelengths. This will be
+  addressed in a future version.
 }
 \examples{
 library(magrittr)

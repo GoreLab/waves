@@ -480,16 +480,14 @@ train_individual_model <- function(train.ref.spectra,
   } else if (model.method == "svmLinear") {
     # caret does not support varImp for svmLinear regression. Importance is
     # computed from the primal weight vector: w = X_sv^T * alpha, where X_sv
-    # are the support vectors and alpha are the dual coefficients. Absolute
-    # values give per-wavelength importance (standard for linear SVM).
+    # are the scaled support vectors used to fit the model and alpha are the
+    # dual coefficients. Absolute values give per-wavelength importance
+    # (standard for linear SVM).
     importance.df <- tryCatch({
-      X <- as.matrix(train.ref.spectra[, -1])
-      alpha <- data.trained$finalModel@alpha
-      sv_idx <- data.trained$finalModel@SVindex
-      w <- t(X[sv_idx, ]) %*% alpha
+      w <- t(data.trained$finalModel@xmatrix) %*% data.trained$finalModel@alpha
       data.frame(
         Overall = abs(as.vector(w)),
-        row.names = colnames(X)
+        row.names = names(train.ref.spectra)[-1]
       )
     }, error = function(e) {
       warning("Could not compute variable importance for svmLinear: ",
@@ -544,7 +542,7 @@ calculate_performance <- function(predicted.values,
   R2sp <- cor(predicted.values, reference.values, method = "spearman")^2
   
   # Call spectacles and handle SE to SEP column naming
-  tryCatch({
+  spectacles.df <- tryCatch({
     spectacles.result <- spectacles::postResampleSpectro(
       pred = predicted.values,
       obs = reference.values
@@ -555,10 +553,11 @@ calculate_performance <- function(predicted.values,
     if ("SE" %in% names(spectacles.df)) {
       names(spectacles.df)[names(spectacles.df) == "SE"] <- "SEP"
     }
-    
+
+    spectacles.df
   }, error = function(e) {
     # If spectacles fails, create default values
-    spectacles.df <<- data.frame(
+    data.frame(
       RMSE = NA, Rsquared = NA, RPD = NA, RPIQ = NA, 
       CCC = NA, Bias = NA, SEP = NA
     )

@@ -97,9 +97,11 @@ filtered.df <- ikeogu.2017.prepped %>%
     window.size = 15
     )
 
-filtered.df[1:5, c(1:5, (ncol(filtered.df) - 3):ncol(filtered.df))]
+filtered.df[1:5, 1:8]
 ```
-No outliers were identified in the example dataset. Note the if `return.distances` is set to `TRUE`, the rightmost column contains Mahalanobis distances (`h.distances`).
+No outliers were identified in the example dataset. Note that if `return.distances` is set to `TRUE`, Mahalanobis distances are in a column named `h.distances` between the metadata and the spectra.
+
+This cutoff is very conservative and will rarely flag outliers. See `?filter_spectra` for details.
 
 
 ## 4. Aggregate scans
