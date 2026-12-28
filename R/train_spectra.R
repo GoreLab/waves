@@ -91,9 +91,25 @@
 #'     \item \strong{Best.mtry}, the best number of variables to include at
 #'     every decision point in an RF model
 #'     }
-#'   \item \strong{RMSECV}, the root mean squared error of cross-validation
-#'   \item \strong{R2cv}, the coefficient of multiple determination of
-#'   cross-validation (k-fold CV for pls/svm; OOB for rf)
+#'   \item \strong{RMSECV}, the root mean squared error of cross-validation.
+#'   For "pls", "svmLinear", and "svmRadial" this is the mean across k-fold
+#'   cross-validation resamples; for "rf" it is the square root of the
+#'   out-of-bag mean squared error.
+#'   \item \strong{R2cv}, the cross-validated coefficient of determination.
+#'   \strong{Its definition depends on the model method, so R2cv is not
+#'   comparable across methods:}
+#'   \itemize{
+#'     \item \strong{pls, svmLinear, svmRadial}: the squared Pearson’s
+#'     correlation between predicted and observed values, calculated
+#'     within each cross-validation fold and averaged. This is the same type of
+#'     statistic as \strong{R2p}. Because it is a squared correlation it is unaffected by
+#'     bias or scaling error, so a consistently over- or under-predicting model
+#'     can still score well. Read it alongside \strong{Bias} and \strong{CCC},
+#'     which do capture calibration.
+#'     \item \strong{rf}: \eqn{1 - MSE/Var(y)} computed from out-of-bag
+#'     predictions, a true coefficient of determination that is reduced by bias
+#'     and scaling error and can be negative.
+#'   }
 #'   \item \strong{RMSEP}, the root mean squared error of prediction
 #'   \item \strong{R2p}, the squared Pearson’s correlation between predicted and
 #'   observed test set values

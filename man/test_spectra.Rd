@@ -192,8 +192,13 @@ summary statistics include:
     every decision point in an RF model
     }
   \item \strong{RMSECV}, the root mean squared error of cross-validation
-  \item \strong{R2cv}, the coefficient of multiple determination of
-  cross-validation for PLSR models
+  (k-fold resamples for "pls", "svmLinear", and "svmRadial"; out-of-bag for
+  "rf")
+  \item \strong{R2cv}, the cross-validated coefficient of determination. Its
+  definition depends on the model method and so is not comparable across
+  them: a squared Pearson’s correlation for "pls", "svmLinear", and
+  "svmRadial", and \eqn{1 - MSE/Var(y)} from out-of-bag predictions for
+  "rf". See \code{\link{train_spectra}} for details.
   \item \strong{RMSEP}, the root mean squared error of prediction
   \item \strong{R2p}, the squared Pearson’s correlation between predicted and
   observed test set values
