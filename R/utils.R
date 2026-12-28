@@ -30,7 +30,7 @@ get_mode <- function(vector.input) {
 #' @param return.model Deprecated; kept for compatibility
 #' @return `NULL` (warnings are issued as side effects)
 #' @keywords internal
-#' @importFrom lifecycle is_present deprecate_stop
+#' @importFrom lifecycle is_present deprecate_warn
 #' @noRd
 handle_deprecations <- function(function_name,
                                 wavelengths = lifecycle::deprecated(),
@@ -41,16 +41,16 @@ handle_deprecations <- function(function_name,
                                 return.model = lifecycle::deprecated()) {
   
   if (lifecycle::is_present(wavelengths)) {
-    lifecycle::deprecate_stop(
-      when = "0.3.0",
+    lifecycle::deprecate_warn(
+      when = "0.2.0",
       what = paste0(function_name, "(wavelengths)"),
       details = "Wavelength specification is now inferred from column names."
     )
   }
 
   if (lifecycle::is_present(preprocessing)) {
-    lifecycle::deprecate_stop(
-      when = "0.3.0",
+    lifecycle::deprecate_warn(
+      when = "0.2.0",
       what = paste0(function_name, "(preprocessing)"),
       details = paste(
         "Argument `preprocessing` is deprecated.",
@@ -61,8 +61,8 @@ handle_deprecations <- function(function_name,
   }
 
   if (lifecycle::is_present(rf.variable.importance)) {
-    lifecycle::deprecate_stop(
-      when = "0.3.0",
+    lifecycle::deprecate_warn(
+      when = "0.2.0",
       what = paste0(function_name, "(rf.variable.importance)"),
       details = "Variable importance is now output by default when
       `model.method` is set to `pls`, `rf`, or `svmLinear`."
@@ -70,24 +70,24 @@ handle_deprecations <- function(function_name,
   }
 
   if (lifecycle::is_present(output.summary)) {
-    lifecycle::deprecate_stop(
-      when = "0.3.0",
+    lifecycle::deprecate_warn(
+      when = "0.2.0",
       what = paste0(function_name, "(output.summary)"),
       details = "Summary output is now returned by default."
     )
   }
 
   if (lifecycle::is_present(save.model)) {
-    lifecycle::deprecate_stop(
-      when = "0.3.0",
+    lifecycle::deprecate_warn(
+      when = "0.2.0",
       what = paste0(function_name, "(save.model)"),
       details = "Models are now saved by default."
     )
   }
 
   if (lifecycle::is_present(return.model)) {
-    lifecycle::deprecate_stop(
-      when = "0.3.0",
+    lifecycle::deprecate_warn(
+      when = "0.2.0",
       what = paste0(function_name, "(return.model)"),
       details = "Trained models are now returned by default."
     )
