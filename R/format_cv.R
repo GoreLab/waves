@@ -108,8 +108,9 @@ format_cv <- function(trial1,
     rlang::abort("'proportion.train' must be a number between 0 and 1")
   }
 
-  overlapping.genos <- trial1[which(trial1$genotype %in%
-                                      rbind(trial2, trial3)[, "genotype"]), ]
+  # Find trial1 genotypes that are also in trial2 or trial3
+  other.genos <- rbind(trial2, trial3)[["genotype"]]
+  overlapping.genos <- trial1[which(trial1$genotype %in% other.genos), ]
   if ((cv.scheme %in% c("CV2", "CV0")) && (nrow(overlapping.genos) < 1)) {
     rlang::abort("There are no overlapping genotypes between the trials
   provided,so the CV scheme you have chosen cannot be used.

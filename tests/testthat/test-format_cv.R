@@ -53,3 +53,38 @@ test_that("CV00 runs with all three trials", {
                  num.iterations = 2, tune.length = 3, verbose = FALSE)
   )
 })
+
+# ── Genotype overlap check ─────────────────────────────────────────────────────
+
+test_that("overlap check works for tibbles as well as data.frames", {
+  expect_true(length(intersect(trial_a$genotype, trial_b$genotype)) > 0)
+  for (convert in list(as.data.frame, tibble::as_tibble)) {
+    for (scheme in c("CV0", "CV2")) {
+      expect_no_error(
+        format_cv(trial1 = convert(trial_a), trial2 = convert(trial_b),
+                  cv.scheme = scheme, seed = 1)
+      )
+    }
+  }
+})
+
+test_that("genuinely non-overlapping genotypes still error for CV0 and CV2", {
+  no1 <- trial_a
+  no1$genotype <- seq_len(nrow(no1))
+  no2 <- trial_b
+  no2$genotype <- 1000 + seq_len(nrow(no2))
+  for (scheme in c("CV0", "CV2")) {
+    expect_error(
+      format_cv(trial1 = no1, trial2 = no2, cv.scheme = scheme, seed = 1),
+      "no overlapping genotypes"
+    )
+  }
+})
+
+test_that("format_cv test set is always a subset of trial1", {
+  cv.list <- format_cv(trial1 = trial_a, trial2 = trial_b,
+                       cv.scheme = "CV00", proportion.train = 0.7,
+                       seed = 1)
+  expect_true(all(cv.list$test.set$unique.id %in% trial_a$unique.id))
+  expect_true(nrow(cv.list$test.set) < nrow(trial_a))
+})
