@@ -14,8 +14,8 @@
 #' @param num.iterations Number of training iterations to perform
 #' @param test.data \code{data.frame} with same specifications as \code{df}. Use
 #'   if specific test set is desired for hyperparameter tuning. If \code{NULL},
-#'   function will automatically train with a stratified sample of 70\%. Default
-#'   is \code{NULL}.
+#'   function will automatically train with a stratified sample of 70\%. Cannot be
+#'   used with \code{cv.scheme}. Default is \code{NULL}.
 #' @param k.folds Number indicating the number of folds for k-fold
 #' cross-validation during model training. Default is 5.
 #' @param tune.length Number delineating search space for tuning of the PLSR
@@ -171,12 +171,10 @@ train_spectra <- function(df = NULL,
 
   # Error handling ---------------------------
   if (!is.null(cv.scheme)) {
-    validate_cv_scheme(cv.scheme, trial1, trial2, trial3)
+    validate_cv_scheme(cv.scheme, trial1, trial2, trial3, test.data)
     trial3 <- drop_unused_trial3(cv.scheme, trial3)
     # CV schemes use the trials in place of df
-    if (is.null(df) || is.null(test.data)) {
-      df <- na.omit(rbind(trial1, trial2, trial3))
-    }
+    df <- na.omit(rbind(trial1, trial2, trial3))
   }
 
   if (is.null(df)) {

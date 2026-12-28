@@ -39,8 +39,8 @@ instead.}
 
 \item{test.data}{\code{data.frame} with same specifications as \code{df}. Use
 if specific test set is desired for hyperparameter tuning. If \code{NULL},
-function will automatically train with a stratified sample of 70\%. Default
-is \code{NULL}.}
+function will automatically train with a stratified sample of 70\%. Cannot be
+used with \code{cv.scheme}. Default is \code{NULL}.}
 
 \item{k.folds}{Number indicating the number of folds for k-fold
 cross-validation during model training. Default is 5.}

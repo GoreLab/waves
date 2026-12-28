@@ -138,7 +138,7 @@ test_spectra <- function(train.data = NULL,
   # Error handling ---------------------------
   # CV schemes use the trials in place of train.data
   if (!is.null(cv.scheme)) {
-    validate_cv_scheme(cv.scheme, trial1, trial2, trial3)
+    validate_cv_scheme(cv.scheme, trial1, trial2, trial3, test.data)
     trial3 <- drop_unused_trial3(cv.scheme, trial3)
     train.data <- rbind(trial1, trial2, trial3)
   }

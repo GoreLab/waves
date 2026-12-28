@@ -146,6 +146,25 @@ test_that("train_spectra and save_model still require df without a CV scheme", {
                "df must be provided")
 })
 
+# ── test.data cannot be combined with a CV scheme ─────────────────────────────
+
+test_that("test.data with cv.scheme is an error", {
+  for (split in c(TRUE, FALSE)) {
+    expect_error(
+      test_spectra(cv.scheme = "CV00", trial1 = trial_a, trial2 = trial_b,
+                   test.data = trial_c, split.test = split,
+                   num.iterations = 2, verbose = FALSE),
+      "test.data cannot be used with cv.scheme"
+    )
+    expect_error(
+      train_spectra(cv.scheme = "CV00", trial1 = trial_a, trial2 = trial_b,
+                    test.data = trial_c, split.test = split,
+                    num.iterations = 2, verbose = FALSE),
+      "test.data cannot be used with cv.scheme"
+    )
+  }
+})
+
 # ── Required arguments ─────────────────────────────────────────────────────────
 
 test_that("cv.scheme requires trial1 and trial2, and says why", {

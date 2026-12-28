@@ -157,7 +157,7 @@ validate_inputs <- function(train.data,
     rlang::abort('model.method must be "pls", "rf", "svmLinear", or "svmRadial".')
   }
 
-  validate_cv_scheme(cv.scheme, trial1, trial2, trial3)
+  validate_cv_scheme(cv.scheme, trial1, trial2, trial3, test.data)
 
   # Data column validation
   if (!rlang::has_name(train.data, "reference")) {
@@ -204,14 +204,23 @@ validate_inputs <- function(train.data,
 #'
 #' @param cv.scheme Cross-validation scheme
 #' @param trial1,trial2,trial3 Trial data for CV scheme
+#' @param test.data Test data frame, which cannot be combined with a CV scheme
 #' @return `NULL` (errors are thrown as side effects if validation fails)
 #' @keywords internal
 #' @importFrom rlang abort
 #' @noRd
-validate_cv_scheme <- function(cv.scheme, trial1, trial2, trial3 = NULL) {
+validate_cv_scheme <- function(cv.scheme, trial1, trial2, trial3 = NULL,
+                               test.data = NULL) {
   if (!is.null(cv.scheme)) {
     if (!(cv.scheme %in% c("CV1", "CV2", "CV0", "CV00"))) {
       rlang::abort('cv.scheme must be NULL, "CV0", "CV00", "CV1", or "CV2".')
+    }
+    if (!is.null(test.data)) {
+      rlang::abort(paste(
+        "test.data cannot be used with cv.scheme. The test set is a held-out",
+        "portion of trial1. Remove test.data, or set cv.scheme = NULL to test",
+        "on test.data."
+      ))
     }
     if (is.null(trial1)) {
       rlang::abort("trial1 must be provided if using cv.scheme.

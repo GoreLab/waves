@@ -41,8 +41,8 @@ and the trial arguments are used instead.}
 
 \item{test.data}{\code{data.frame} with same specifications as \code{df}. Use
 if specific test set is desired for hyperparameter tuning. If \code{NULL},
-function will automatically train with a stratified sample of 70\%. Default
-is \code{NULL}.}
+function will automatically train with a stratified sample of 70\%. Cannot be
+used with \code{cv.scheme}. Default is \code{NULL}.}
 
 \item{pretreatment}{Number or list of numbers 1:13 corresponding to
   desired pretreatment method(s):
