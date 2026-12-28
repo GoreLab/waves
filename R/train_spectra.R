@@ -115,7 +115,7 @@
 #' @importFrom spectacles postResampleSpectro
 #' @importFrom randomForest importance
 #' @importFrom rlang .data abort has_name
-#' @importFrom pls R2 RMSEP mvrValstats MSEP
+#' @importFrom pls plsr
 #' @importFrom lifecycle deprecated
 #'
 #' @export train_spectra

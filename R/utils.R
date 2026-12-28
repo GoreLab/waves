@@ -344,7 +344,6 @@ create_cv_control <- function(k.folds = 5) {
 #' @return List containing model object, predictions and model performance metrics
 #' @keywords internal
 #' @importFrom caret trainControl train varImp
-#' @importFrom pls R2 RMSEP
 #' @importFrom stats predict
 #' @noRd
 train_individual_model <- function(train.ref.spectra,
@@ -381,9 +380,12 @@ train_individual_model <- function(train.ref.spectra,
       newdata = test.spectra,
       ncomp = best.ncomp
     ))
-    R2cv <- pls::R2(data.trained$finalModel, ncomp = best.ncomp)[["val"]][2]
-    RMSEcv <- pls::RMSEP(data.trained$finalModel, ncomp = best.ncomp)[["val"]][2]
-    
+    # Get cross-validation statistics for the best number of components from
+    # caret's resampling results
+    best.results <- merge(data.trained$bestTune, data.trained$results)
+    RMSEcv <- best.results$RMSE
+    R2cv <- best.results$Rsquared
+
   } else if (model.method == "svmLinear") {
     predicted.values <- as.numeric(predict(data.trained, newdata = test.spectra))
     best.results <- merge(data.trained$bestTune, data.trained$results)
