@@ -5,7 +5,7 @@
 \title{Test the performance of spectral models}
 \usage{
 test_spectra(
-  train.data,
+  train.data = NULL,
   num.iterations,
   test.data = NULL,
   pretreatment = 1,
@@ -33,7 +33,9 @@ test_spectra(
 spectral prediction model. First column contains unique identifiers, second
 contains reference values, followed by spectral columns. Include no other
 columns to right of spectra! Column names of spectra must start with "X"
-and reference column must be named "reference".}
+and reference column must be named "reference". Not needed if
+\code{cv.scheme} is provided, in which case \code{train.data} is ignored
+and the trial arguments are used instead.}
 
 \item{num.iterations}{Number of training iterations to perform}
 
@@ -92,23 +94,27 @@ Options for \code{cv.scheme} include:
 }}
 
 \item{trial1}{\code{data.frame} object that is for use only when
-\code{cv.scheme} is provided. Contains the trial to be tested in subsequent
-model training functions. The first column contains unique identifiers,
-second contains genotypes, third contains reference values, followed by
-spectral columns. Include no other columns to right of spectra! Column
-names of spectra must start with "X", reference column must be named
-"reference", and genotype column must be named "genotype".}
+\code{cv.scheme} is provided. This is the trial you want to predict: a
+portion of its genotypes is held out to form the test set for every
+scheme, so it is required even for "CV0" and "CV00". The first column
+contains unique identifiers, second contains genotypes, third contains
+reference values, followed by spectral columns. Include no other columns
+to right of spectra! Column names of spectra must start with "X",
+reference column must be named "reference", and genotype column must be
+named "genotype".}
 
 \item{trial2}{\code{data.frame} object that is for use only when
 \code{cv.scheme} is provided. This data.frame contains a trial that has
 overlapping genotypes with \code{trial1} but that were grown in a different
-site/year (different environment). Formatting must be consistent with
-\code{trial1}.}
+site/year (different environment). It supplies training data and is
+required. Formatting must be consistent with \code{trial1}.}
 
 \item{trial3}{\code{data.frame} object that is for use only when
 \code{cv.scheme} is provided. This data.frame contains a trial that may or
-may not contain genotypes that overlap with \code{trial1}. Formatting must
-be consistent with \code{trial1}.}
+may not contain genotypes that overlap with \code{trial1}. It is optional,
+and when supplied it adds training data for the "CV0" and "CV00" schemes.
+It is ignored with a warning for "CV1" and "CV2".
+Formatting must be consistent with \code{trial1}.}
 
 \item{split.test}{boolean that allows for a fixed training set and a split
 test set. Example// train model on data from two breeding programs and a

@@ -157,6 +157,8 @@ validate_inputs <- function(train.data,
     rlang::abort('model.method must be "pls", "rf", "svmLinear", or "svmRadial".')
   }
 
+  validate_cv_scheme(cv.scheme, trial1, trial2, trial3)
+
   # Data column validation
   if (!rlang::has_name(train.data, "reference")) {
     rlang::abort('The training dataset must include a column named "reference".')
@@ -172,27 +174,6 @@ validate_inputs <- function(train.data,
 
   if (!is.null(test.data) && !(rlang::has_name(test.data, "unique.id"))) {
     rlang::abort('The test dataset must include a column named "unique.id"')
-  }
-
-  # CV scheme validation
-  if (!is.null(cv.scheme)) {
-    if (!(cv.scheme %in% c("CV1", "CV2", "CV0", "CV00"))) {
-      rlang::abort('cv.scheme must be NULL, "CV0", "CV00", "CV1", or "CV2".')
-    }
-    if (is.null(trial1)) {
-      rlang::abort("trial1 must be provided if using cv.scheme.")
-    }
-    if (is.null(trial2)) {
-      rlang::abort("trial2 must be provided if using cv.scheme.")
-    }
-    if (sum(colnames(trial1) != colnames(trial2)) > 0) {
-      rlang::abort("Column names must match for trial1 and trial2
-                   if using cv.scheme.")
-    }
-    if (!is.null(trial3) && sum(colnames(trial1) != colnames(trial3)) > 0) {
-      rlang::abort("Column names must match for trial1, trial2, and trial3
-                   if using cv.scheme and including trial3.")
-    }
   }
 
   # Missing values validation
@@ -217,6 +198,61 @@ validate_inputs <- function(train.data,
                  oob cross-validation for model training
                  and requires a tune length of 5.")
   }
+}
+
+#' Internal: validate cross-validation scheme inputs
+#'
+#' @param cv.scheme Cross-validation scheme
+#' @param trial1,trial2,trial3 Trial data for CV scheme
+#' @return `NULL` (errors are thrown as side effects if validation fails)
+#' @keywords internal
+#' @importFrom rlang abort
+#' @noRd
+validate_cv_scheme <- function(cv.scheme, trial1, trial2, trial3 = NULL) {
+  if (!is.null(cv.scheme)) {
+    if (!(cv.scheme %in% c("CV1", "CV2", "CV0", "CV00"))) {
+      rlang::abort('cv.scheme must be NULL, "CV0", "CV00", "CV1", or "CV2".')
+    }
+    if (is.null(trial1)) {
+      rlang::abort("trial1 must be provided if using cv.scheme.
+                   trial1 is the trial you want to predict: a portion of its
+                   genotypes is held out to form the test set for every scheme,
+                   including CV0 and CV00. Training data comes from trial2 and,
+                   optionally, trial3.")
+    }
+    if (is.null(trial2)) {
+      rlang::abort("trial2 must be provided if using cv.scheme.
+                   trial2 supplies training data from a second environment.
+                   Only trial3 is optional.")
+    }
+    if (sum(colnames(trial1) != colnames(trial2)) > 0) {
+      rlang::abort("Column names must match for trial1 and trial2
+                   if using cv.scheme.")
+    }
+    if (!is.null(trial3) && sum(colnames(trial1) != colnames(trial3)) > 0) {
+      rlang::abort("Column names must match for trial1, trial2, and trial3
+                   if using cv.scheme and including trial3.")
+    }
+  }
+}
+
+#' Internal: drop trial3 when the cross-validation scheme does not use it
+#'
+#' @param cv.scheme Cross-validation scheme
+#' @param trial3 Optional third trial
+#' @return `trial3`, or `NULL` with a warning if `cv.scheme` is "CV1" or "CV2"
+#' @keywords internal
+#' @importFrom rlang warn
+#' @noRd
+drop_unused_trial3 <- function(cv.scheme, trial3 = NULL) {
+  if (!is.null(trial3) && cv.scheme %in% c("CV1", "CV2")) {
+    rlang::warn(paste0(
+      'trial3 is not used by cv.scheme = "', cv.scheme, '" and will be ignored. ',
+      'Only "CV0" and "CV00" use trial3 as training data.'
+    ))
+    return(NULL)
+  }
+  trial3
 }
 
 #' Internal: partition data for training and testing

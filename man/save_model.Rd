@@ -5,7 +5,7 @@
 \title{Save spectral prediction model and model performance statistics}
 \usage{
 save_model(
-  df,
+  df = NULL,
   write.model = TRUE,
   pretreatment = 1,
   model.save.folder = NULL,
@@ -33,7 +33,9 @@ save_model(
 \item{df}{\code{data.frame} object. First column contains unique identifiers,
 second contains reference values, followed by spectral columns. Include no
 other columns to right of spectra! Column names of spectra must start with
-"X" and reference column must be named "reference"}
+"X" and reference column must be named "reference". Not needed if
+\code{cv.scheme} is provided, in which case the trial arguments are used
+instead.}
 
 \item{write.model}{If \code{TRUE}, the trained model will be saved in .Rds
 format to the location specified by \code{model.save.folder}. If
@@ -98,23 +100,27 @@ Options for \code{cv.scheme} include:
 }}
 
 \item{trial1}{\code{data.frame} object that is for use only when
-\code{cv.scheme} is provided. Contains the trial to be tested in subsequent
-model training functions. The first column contains unique identifiers,
-second contains genotypes, third contains reference values, followed by
-spectral columns. Include no other columns to right of spectra! Column
-names of spectra must start with "X", reference column must be named
-"reference", and genotype column must be named "genotype".}
+\code{cv.scheme} is provided. This is the trial you want to predict: a
+portion of its genotypes is held out to form the test set for every
+scheme, so it is required even for "CV0" and "CV00". The first column
+contains unique identifiers, second contains genotypes, third contains
+reference values, followed by spectral columns. Include no other columns
+to right of spectra! Column names of spectra must start with "X",
+reference column must be named "reference", and genotype column must be
+named "genotype".}
 
 \item{trial2}{\code{data.frame} object that is for use only when
 \code{cv.scheme} is provided. This data.frame contains a trial that has
 overlapping genotypes with \code{trial1} but that were grown in a different
-site/year (different environment). Formatting must be consistent with
-\code{trial1}.}
+site/year (different environment). It supplies training data and is
+required. Formatting must be consistent with \code{trial1}.}
 
 \item{trial3}{\code{data.frame} object that is for use only when
 \code{cv.scheme} is provided. This data.frame contains a trial that may or
-may not contain genotypes that overlap with \code{trial1}. Formatting must
-be consistent with \code{trial1}.}
+may not contain genotypes that overlap with \code{trial1}. It is optional,
+and when supplied it adds training data for the "CV0" and "CV00" schemes.
+It is ignored with a warning for "CV1" and "CV2".
+Formatting must be consistent with \code{trial1}.}
 
 \item{seed}{Integer to be used internally as input for \code{set.seed()}.
 Only used if \code{stratified.sampling = TRUE}. In all other cases, seed

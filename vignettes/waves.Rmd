@@ -186,21 +186,34 @@ Choose from random, stratified random, or a plant breeding-specific scheme from 
 
 If `cv.scheme` is set to `NULL`, the argument `stratified.sampling` is used to determine whether stratified random sampling should be performed. If `TRUE`, the reference values from the input `data.frame` (`train.data`) will be used to create a balanced split of data between the training and test sets in each training iteration.
 
-When using one of the four specialized cross-validation schemes ("CV1", "CV2", "CV0", or "CV00"), additional arguments are required:
-    - `trial1` contains the trial to be tested in subsequent model training functions. The first column contains unique identifiers, second contains genotypes, third contains reference values, followed by spectral columns. Include no other columns to right of spectra! Column names of spectra must start with "X", reference column must be named "reference", and genotype column must be named "genotype".
-    -`trial2`	contains a trial that has overlapping genotypes with `trial1` but that were grown in a different site/year (different environment). Formatting must be consistent with `trial1`.
-    - `trial3` contains a trial that may or may not contain genotypes that overlap with `trial1`. Formatting must be consistent with `trial1`.
+When using one of the four specialized cross-validation schemes ("CV1", "CV2", "CV0", or "CV00"), you supply your data as separate trials instead of through `train.data`, which is not needed and will be ignored. The same is true of `df` in `train_spectra()` and `save_model()`. Each trial needs the same columns: unique identifiers, genotypes, reference values, and then spectra. Include no other columns to the right of spectra! Column names of spectra must start with "X", the reference column must be named "reference", and the genotype column must be named "genotype".
+
+- `trial1` is the trial you want to predict. `waves` holds out a portion of its genotypes to use as the test set, so `trial1` is required for every scheme, including "CV0" and "CV00".
+- `trial2` is a second environment (a different site or year) containing genotypes that overlap with `trial1`. Also required.
+- `trial3` is an optional third trial that may or may not share genotypes with `trial1`. When supplied, it adds to the training set for "CV0" and "CV00". It is not used by "CV1" or "CV2", so `waves` will give a warning and ignore it.
+
+Your choice of scheme determines how these trials are divided into training and test sets. In the table below, `t1.a` is the held out portion of `trial1` and `t1.b` is the remainder (the split is set by `proportion.train`), while `t2.b` is the portion of `trial2` sharing genotypes with `t1.b`.
+
+| `cv.scheme` | Training set                                            | Test set |
+|-------------|---------------------------------------------------------|----------|
+| "CV1"       | `t1.b` + `t2.b`                                          | `t1.a`   |
+| "CV2"       | `t1.b` + `trial2`                                        | `t1.a`   |
+| "CV0"       | `trial2` + `trial3`                                      | `t1.a`   |
+| "CV00"      | `trial2` + `trial3`, minus any genotypes found in `t1.a` | `t1.a`   |
+
+Note that "CV0" and "CV2" require genotypes that overlap between trials. If none are found, `format_cv()` will stop and suggest using "CV1" or "CV00" instead.
 
 Cross-validation schemes can also be formatted outside of `test_spectra()` using the function `format_cv()`. 
 
 ### 5.3. Train spectral prediction models
 Many of the arguments for `test_spectra()` are related to model training:
-   - `model.method` is the algorithm type to use for training. See the table below for more information
-   - `tune.length` is the number of PLS components to test. This argument is ignored if other algorithms are used
-   - `best.model.metric` indicates the metric used to decide which model is best ("RMSE" or "R-squared")
-   - `k-fold` specifies the number of folds used for cross-validation to tune model hyperparameters within the training set
-   - `num.iterations` sets the number of training iterations
-   - `proportion.train` is the fraction of samples to be included in the training set (default is 0.7)
+
+- `model.method` is the algorithm type to use for training. See the table below for more information
+- `tune.length` is the number of PLS components to test. This argument is ignored if other algorithms are used
+- `best.model.metric` indicates the metric used to decide which model is best ("RMSE" or "Rsquared")
+- `k.folds` specifies the number of folds used for cross-validation to tune model hyperparameters within the training set
+- `num.iterations` sets the number of training iterations
+- `proportion.train` is the fraction of samples to be included in the training set (default is 0.7)
 
 Models can also be trained with the standalone function `train_spectra()`. Model training is implemented with [`caret`](https://topepo.github.io/caret/).
    

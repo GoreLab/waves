@@ -15,7 +15,9 @@
 #'   spectral prediction model. First column contains unique identifiers, second
 #'   contains reference values, followed by spectral columns. Include no other
 #'   columns to right of spectra! Column names of spectra must start with "X"
-#'   and reference column must be named "reference".
+#'   and reference column must be named "reference". Not needed if
+#'   \code{cv.scheme} is provided, in which case \code{train.data} is ignored
+#'   and the trial arguments are used instead.
 #' @param preprocessing DEPRECATED please use
 #'   \code{pretreatment} to specify the specific pretreatment(s) to test.
 #'   For behavior identical to that of \code{preprocessing = TRUE}, set
@@ -102,7 +104,7 @@
 #'     pretreatment = 1
 #'   )
 #' }
-test_spectra <- function(train.data,
+test_spectra <- function(train.data = NULL,
                          num.iterations,
                          test.data = NULL,
                          pretreatment = 1,
@@ -134,6 +136,17 @@ test_spectra <- function(train.data,
   )
 
   # Error handling ---------------------------
+  # CV schemes use the trials in place of train.data
+  if (!is.null(cv.scheme)) {
+    validate_cv_scheme(cv.scheme, trial1, trial2, trial3)
+    trial3 <- drop_unused_trial3(cv.scheme, trial3)
+    train.data <- rbind(trial1, trial2, trial3)
+  }
+
+  if (is.null(train.data)) {
+    rlang::abort("train.data must be provided unless using cv.scheme.")
+  }
+
   validate_inputs(
     train.data = train.data,
     test.data = test.data,
@@ -150,10 +163,6 @@ test_spectra <- function(train.data,
   # Perform pretreatments on everything ---------------------------
   # Returns a list of data frames,
   # one for each transformation specified by pretreatment argument
-  if (!is.null(cv.scheme)) {
-    train.data <- rbind(trial1, trial2, trial3)
-  }
-
   n.train <- nrow(train.data)
   n.test <- ifelse(is.null(test.data), 0, nrow(test.data))
 

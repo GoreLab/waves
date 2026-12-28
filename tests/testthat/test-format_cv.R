@@ -39,7 +39,7 @@ test_that("process_pretreatment_data slices trial3 correctly when supplied", {
 test_that("CV00 runs with only trial1 and trial2", {
   skip_on_cran()
   expect_no_error(
-    test_spectra(train.data = trial_a, cv.scheme = "CV00",
+    test_spectra(cv.scheme = "CV00",
                  trial1 = trial_a, trial2 = trial_b,
                  num.iterations = 2, tune.length = 3, verbose = FALSE)
   )
@@ -48,9 +48,116 @@ test_that("CV00 runs with only trial1 and trial2", {
 test_that("CV00 runs with all three trials", {
   skip_on_cran()
   expect_no_error(
-    test_spectra(train.data = trial_a, cv.scheme = "CV00",
+    test_spectra(cv.scheme = "CV00",
                  trial1 = trial_a, trial2 = trial_b, trial3 = trial_c,
                  num.iterations = 2, tune.length = 3, verbose = FALSE)
+  )
+})
+
+# ── trial3 is only used by CV0 and CV00 ────────────────────────────────────────
+
+test_that("trial3 is ignored with a warning for CV1 and CV2", {
+  for (scheme in c("CV1", "CV2")) {
+    expect_warning(
+      with <- format_cv(trial_a, trial_b, trial_c, cv.scheme = scheme, seed = 1),
+      "trial3 is not used"
+    )
+    without <- format_cv(trial_a, trial_b, cv.scheme = scheme, seed = 1)
+    expect_equal(with, without)
+  }
+})
+
+test_that("trial3 is used without a warning for CV0 and CV00", {
+  for (scheme in c("CV0", "CV00")) {
+    expect_no_warning(
+      with <- format_cv(trial_a, trial_b, trial_c, cv.scheme = scheme, seed = 1)
+    )
+    without <- format_cv(trial_a, trial_b, cv.scheme = scheme, seed = 1)
+    expect_gt(nrow(with$train.set), nrow(without$train.set))
+  }
+})
+
+test_that("test_spectra and train_spectra warn about unused trial3 only once", {
+  skip_on_cran()
+  count_warnings <- function(expr) {
+    n <- 0
+    withCallingHandlers(expr, warning = function(w) {
+      if (grepl("trial3 is not used", conditionMessage(w))) n <<- n + 1
+      invokeRestart("muffleWarning")
+    })
+    n
+  }
+  expect_equal(count_warnings(
+    test_spectra(cv.scheme = "CV1", trial1 = trial_a, trial2 = trial_b,
+                 trial3 = trial_c, pretreatment = 1:2, num.iterations = 2,
+                 tune.length = 3, verbose = FALSE)
+  ), 1)
+  expect_equal(count_warnings(
+    train_spectra(df = trial_a, cv.scheme = "CV1", trial1 = trial_a,
+                  trial2 = trial_b, trial3 = trial_c, num.iterations = 2,
+                  tune.length = 3, verbose = FALSE)
+  ), 1)
+})
+
+# ── train.data and df are not needed with a CV scheme ────────────────────────────────────────────────────────────
+
+test_that("test_spectra ignores train.data when cv.scheme is used", {
+  skip_on_cran()
+  run_cv <- function(...) {
+    test_spectra(..., cv.scheme = "CV00", trial1 = trial_a, trial2 = trial_b,
+                 num.iterations = 2, tune.length = 3, verbose = FALSE)
+  }
+  without <- run_cv()
+  with <- run_cv(train.data = data.frame(unused = NA))
+  expect_equal(without$summary.model.performance,
+               with$summary.model.performance)
+  expect_equal(without$predictions, with$predictions)
+})
+
+test_that("test_spectra still requires train.data without a CV scheme", {
+  expect_error(
+    test_spectra(num.iterations = 2, verbose = FALSE),
+    "train.data must be provided"
+  )
+})
+
+test_that("train_spectra and save_model ignore df when cv.scheme is used", {
+  skip_on_cran()
+  run_train <- function(...) {
+    train_spectra(..., cv.scheme = "CV00", trial1 = trial_a, trial2 = trial_b,
+                  num.iterations = 2, tune.length = 3, verbose = FALSE)
+  }
+  run_save <- function(...) {
+    save_model(..., cv.scheme = "CV00", trial1 = trial_a, trial2 = trial_b,
+               write.model = FALSE, num.iterations = 2, tune.length = 3,
+               verbose = FALSE)
+  }
+  unused <- data.frame(unused = NA)
+  expect_equal(run_train()$summary.model.performance,
+               run_train(df = unused)$summary.model.performance)
+  expect_equal(run_save()$best.model.stats,
+               run_save(df = unused)$best.model.stats)
+})
+
+test_that("train_spectra and save_model still require df without a CV scheme", {
+  expect_error(train_spectra(num.iterations = 2, verbose = FALSE),
+               "df must be provided")
+  expect_error(save_model(write.model = FALSE, verbose = FALSE),
+               "df must be provided")
+})
+
+# ── Required arguments ─────────────────────────────────────────────────────────
+
+test_that("cv.scheme requires trial1 and trial2, and says why", {
+  expect_error(
+    test_spectra(cv.scheme = "CV00",
+                 trial3 = trial_c, num.iterations = 2, verbose = FALSE),
+    "trial1 is the trial you want to predict"
+  )
+  expect_error(
+    test_spectra(cv.scheme = "CV00",
+                 trial1 = trial_a, num.iterations = 2, verbose = FALSE),
+    "trial2 supplies training data"
   )
 })
 

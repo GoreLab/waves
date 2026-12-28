@@ -7,25 +7,44 @@
 #'   test sets based on overlap in trial environments and genotype entries
 #' @details Use of a cross-validation scheme requires a column in the input
 #'   \code{data.frame} named "genotype" to ensure proper sorting of training and
-#'   test sets. Variables \code{trial1} and \code{trial2} are required, while
-#'   \code{trial 3} is optional.
+#'   test sets. \code{trial1} and \code{trial2} are required for every scheme,
+#'   while \code{trial3} is optional.
+#'
+#'   The test set is always \code{t1.a}, a held-out portion of \code{trial1}
+#'   selected by genotype, with the size of that portion set by
+#'   \code{proportion.train}. The training set is assembled from the remaining
+#'   trials according to the scheme:
+#'   \itemize{
+#'     \item "CV1": \code{t1.b} plus the genotypes of \code{trial2} that are
+#'     also in \code{t1.b}
+#'     \item "CV2": \code{t1.b} plus all of \code{trial2}
+#'     \item "CV0": \code{trial2} plus \code{trial3}
+#'     \item "CV00": \code{trial2} plus \code{trial3}, after removing any
+#'     genotypes that appear in \code{t1.a}
+#'   }
+#'   where \code{t1.b} is the portion of \code{trial1} not held out for testing.
+#'   Note that "CV0" and "CV00" do not train on \code{trial1} at all.
 #'
 #' @param trial1 \code{data.frame} object that is for use only when
-#'   \code{cv.scheme} is provided. Contains the trial to be tested in subsequent
-#'   model training functions. The first column contains unique identifiers,
-#'   second contains genotypes, third contains reference values, followed by
-#'   spectral columns. Include no other columns to right of spectra! Column
-#'   names of spectra must start with "X", reference column must be named
-#'   "reference", and genotype column must be named "genotype".
+#'   \code{cv.scheme} is provided. This is the trial you want to predict: a
+#'   portion of its genotypes is held out to form the test set for every
+#'   scheme, so it is required even for "CV0" and "CV00". The first column
+#'   contains unique identifiers, second contains genotypes, third contains
+#'   reference values, followed by spectral columns. Include no other columns
+#'   to right of spectra! Column names of spectra must start with "X",
+#'   reference column must be named "reference", and genotype column must be
+#'   named "genotype".
 #' @param trial2 \code{data.frame} object that is for use only when
 #'   \code{cv.scheme} is provided. This data.frame contains a trial that has
 #'   overlapping genotypes with \code{trial1} but that were grown in a different
-#'   site/year (different environment). Formatting must be consistent with
-#'   \code{trial1}.
+#'   site/year (different environment). It supplies training data and is
+#'   required. Formatting must be consistent with \code{trial1}.
 #' @param trial3 \code{data.frame} object that is for use only when
 #'   \code{cv.scheme} is provided. This data.frame contains a trial that may or
-#'   may not contain genotypes that overlap with \code{trial1}. Formatting must
-#'   be consistent with \code{trial1}.
+#'   may not contain genotypes that overlap with \code{trial1}. It is optional,
+#'   and when supplied it adds training data for the "CV0" and "CV00" schemes.
+#'   It is ignored with a warning for "CV1" and "CV2".
+#'   Formatting must be consistent with \code{trial1}.
 #' @param cv.scheme A cross validation (CV) scheme from Jarquín et al., 2017.
 #'   Options for \code{cv.scheme} include:
 #'   \itemize{
@@ -107,6 +126,8 @@ format_cv <- function(trial1,
   if (proportion.train > 1 || proportion.train < 0) {
     rlang::abort("'proportion.train' must be a number between 0 and 1")
   }
+
+  trial3 <- drop_unused_trial3(cv.scheme, trial3)
 
   # Find trial1 genotypes that are also in trial2 or trial3
   other.genos <- rbind(trial2, trial3)[["genotype"]]

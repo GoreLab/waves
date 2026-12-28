@@ -56,7 +56,7 @@
 #' summary(test.model$best.model)
 #' test.model$best.model.stats
 #' }
-save_model <- function(df,
+save_model <- function(df = NULL,
                        write.model = TRUE,
                        pretreatment = 1,
                        model.save.folder = NULL,
@@ -119,7 +119,11 @@ save_model <- function(df,
     rlang::abort('best.model.metric must be either "RMSE" or "Rsquared"')
   }
 
-  if (nrow(df) != nrow(na.omit(df))) {
+  if (is.null(df) && is.null(cv.scheme)) {
+    rlang::abort("df must be provided unless using cv.scheme.")
+  }
+
+  if (is.null(cv.scheme) && nrow(df) != nrow(na.omit(df))) {
     rlang::abort("Training data cannot contain missing values.")
   }
 

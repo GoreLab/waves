@@ -8,7 +8,9 @@
 #' @param df \code{data.frame} object. First column contains unique identifiers,
 #'   second contains reference values, followed by spectral columns. Include no
 #'   other columns to right of spectra! Column names of spectra must start with
-#'   "X" and reference column must be named "reference"
+#'   "X" and reference column must be named "reference". Not needed if
+#'   \code{cv.scheme} is provided, in which case the trial arguments are used
+#'   instead.
 #' @param num.iterations Number of training iterations to perform
 #' @param test.data \code{data.frame} with same specifications as \code{df}. Use
 #'   if specific test set is desired for hyperparameter tuning. If \code{NULL},
@@ -138,7 +140,7 @@
 #'   ) %>%
 #'   summary()
 #' }
-train_spectra <- function(df,
+train_spectra <- function(df = NULL,
                           num.iterations,
                           test.data = NULL,
                           k.folds = 5,
@@ -168,6 +170,19 @@ train_spectra <- function(df,
   )
 
   # Error handling ---------------------------
+  if (!is.null(cv.scheme)) {
+    validate_cv_scheme(cv.scheme, trial1, trial2, trial3)
+    trial3 <- drop_unused_trial3(cv.scheme, trial3)
+    # CV schemes use the trials in place of df
+    if (is.null(df) || is.null(test.data)) {
+      df <- na.omit(rbind(trial1, trial2, trial3))
+    }
+  }
+
+  if (is.null(df)) {
+    rlang::abort("df must be provided unless using cv.scheme.")
+  }
+
   validate_inputs(
     train.data = df,
     test.data = test.data,
