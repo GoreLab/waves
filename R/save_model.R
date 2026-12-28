@@ -97,7 +97,7 @@ save_model <- function(df,
   # train_spectra() and test_spectra() (see handle_deprecations()).
   if (lifecycle::is_present(save.model)) {
     lifecycle::deprecate_stop(
-      when = "0.3.0",
+      when = "0.2.0",
       what = "save_model(save.model)",
       with = "save_model(write.model)"
     )
@@ -105,7 +105,7 @@ save_model <- function(df,
 
   if (lifecycle::is_present(wavelengths)) {
     lifecycle::deprecate_stop(
-      when = "0.3.0",
+      when = "0.2.0",
       what = "save_model(wavelengths)",
       details = "Wavelength specification is now inferred from column names."
     )
@@ -113,7 +113,7 @@ save_model <- function(df,
 
   if (lifecycle::is_present(autoselect.preprocessing)) {
     lifecycle::deprecate_stop(
-      when = "0.3.0",
+      when = "0.2.0",
       what = "save_model(autoselect.preprocessing)",
       details = "If multiple pretreatment methods are supplied,
       the best will be selected automatically."
@@ -122,7 +122,7 @@ save_model <- function(df,
 
   if (lifecycle::is_present(preprocessing.method)) {
     lifecycle::deprecate_stop(
-      when = "0.3.0",
+      when = "0.2.0",
       what = "save_model(preprocessing.method)",
       with = "save_model(pretreatment)"
     )
