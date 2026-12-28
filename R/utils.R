@@ -598,7 +598,12 @@ process_pretreatment_data <- function(df.list,
   if (!is.null(cv.scheme)) {
     processed.trial1 <- df.list[[methods.list[i]]][seq_len(nrow(trial1)), ]
     processed.trial2 <- df.list[[methods.list[i]]][(nrow(trial1) + 1):(nrow(trial1) + nrow(trial2)), ]
-    processed.trial3 <- df.list[[methods.list[i]]][(nrow(trial1) + nrow(trial2) + 1):nrow(df.list[[methods.list[i]]]), ]
+    # trial3 is optional, so only subset it when it was supplied
+    if (is.null(trial3)) {
+      processed.trial3 <- NULL
+    } else {
+      processed.trial3 <- df.list[[methods.list[i]]][(nrow(trial1) + nrow(trial2) + 1):nrow(df.list[[methods.list[i]]]), ]
+    }
   } else {
     processed.trial1 <- NULL
     processed.trial2 <- NULL
