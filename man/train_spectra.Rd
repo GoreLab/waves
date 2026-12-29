@@ -5,7 +5,7 @@
 \title{Train a model based predict reference values with spectral data}
 \usage{
 train_spectra(
-  df,
+  df = NULL,
   num.iterations,
   test.data = NULL,
   k.folds = 5,
@@ -31,14 +31,16 @@ train_spectra(
 \item{df}{\code{data.frame} object. First column contains unique identifiers,
 second contains reference values, followed by spectral columns. Include no
 other columns to right of spectra! Column names of spectra must start with
-"X" and reference column must be named "reference"}
+"X" and reference column must be named "reference". Not needed if
+\code{cv.scheme} is provided, in which case the trial arguments are used
+instead.}
 
 \item{num.iterations}{Number of training iterations to perform}
 
 \item{test.data}{\code{data.frame} with same specifications as \code{df}. Use
 if specific test set is desired for hyperparameter tuning. If \code{NULL},
-function will automatically train with a stratified sample of 70\%. Default
-is \code{NULL}.}
+function will automatically train with a stratified sample of 70\%. Cannot be
+used with \code{cv.scheme}. Default is \code{NULL}.}
 
 \item{k.folds}{Number indicating the number of folds for k-fold
 cross-validation during model training. Default is 5.}
@@ -72,23 +74,27 @@ Options for \code{cv.scheme} include:
 }}
 
 \item{trial1}{\code{data.frame} object that is for use only when
-\code{cv.scheme} is provided. Contains the trial to be tested in subsequent
-model training functions. The first column contains unique identifiers,
-second contains genotypes, third contains reference values, followed by
-spectral columns. Include no other columns to right of spectra! Column
-names of spectra must start with "X", reference column must be named
-"reference", and genotype column must be named "genotype".}
+\code{cv.scheme} is provided. This is the trial you want to predict: a
+portion of its genotypes is held out to form the test set for every
+scheme, so it is required even for "CV0" and "CV00". The first column
+contains unique identifiers, second contains genotypes, third contains
+reference values, followed by spectral columns. Include no other columns
+to right of spectra! Column names of spectra must start with "X",
+reference column must be named "reference", and genotype column must be
+named "genotype".}
 
 \item{trial2}{\code{data.frame} object that is for use only when
 \code{cv.scheme} is provided. This data.frame contains a trial that has
 overlapping genotypes with \code{trial1} but that were grown in a different
-site/year (different environment). Formatting must be consistent with
-\code{trial1}.}
+site/year (different environment). It supplies training data and is
+required. Formatting must be consistent with \code{trial1}.}
 
 \item{trial3}{\code{data.frame} object that is for use only when
 \code{cv.scheme} is provided. This data.frame contains a trial that may or
-may not contain genotypes that overlap with \code{trial1}. Formatting must
-be consistent with \code{trial1}.}
+may not contain genotypes that overlap with \code{trial1}. It is optional,
+and when supplied it adds training data for the "CV0" and "CV00" schemes.
+It is ignored with a warning for "CV1" and "CV2".
+Formatting must be consistent with \code{trial1}.}
 
 \item{split.test}{boolean that allows for a fixed training set and a split
 test set. Example// train model on data from two breeding programs and a
@@ -99,8 +105,8 @@ of the provided \code{train.data} will be used for testing. Default is
 \code{FALSE}.}
 
 \item{seed}{Integer to be used internally as input for \code{set.seed()}.
-Only used if \code{stratified.sampling = TRUE}. In all other cases, seed
-is set to the current iteration number. Default is 1.}
+If \code{stratified.sampling = FALSE} or \code{cv.scheme} is provided, the
+seed is increased by 1 for each iteration after the first. Default is 1.}
 
 \item{verbose}{If \code{TRUE}, the number of rows removed through filtering
 will be printed to the console. Default is \code{TRUE}.}
@@ -158,9 +164,25 @@ Included summary statistics:
     \item \strong{Best.mtry}, the best number of variables to include at
     every decision point in an RF model
     }
-  \item \strong{RMSECV}, the root mean squared error of cross-validation
-  \item \strong{R2cv}, the coefficient of multiple determination of
-  cross-validation (k-fold CV for pls/svm; OOB for rf)
+  \item \strong{RMSECV}, the root mean squared error of cross-validation.
+  For "pls", "svmLinear", and "svmRadial" this is the mean across k-fold
+  cross-validation resamples; for "rf" it is the square root of the
+  out-of-bag mean squared error.
+  \item \strong{R2cv}, the cross-validated coefficient of determination.
+  \strong{Its definition depends on the model method, so R2cv is not
+  comparable across methods:}
+  \itemize{
+    \item \strong{pls, svmLinear, svmRadial}: the squared Pearson’s
+    correlation between predicted and observed values, calculated
+    within each cross-validation fold and averaged. This is the same type of
+    statistic as \strong{R2p}. Because it is a squared correlation it is unaffected by
+    bias or scaling error, so a consistently over- or under-predicting model
+    can still score well. Read it alongside \strong{Bias} and \strong{CCC},
+    which do capture calibration.
+    \item \strong{rf}: \eqn{1 - MSE/Var(y)} computed from out-of-bag
+    predictions, a true coefficient of determination that is reduced by bias
+    and scaling error and can be negative.
+  }
   \item \strong{RMSEP}, the root mean squared error of prediction
   \item \strong{R2p}, the squared Pearson’s correlation between predicted and
   observed test set values
@@ -191,7 +213,7 @@ ikeogu.2017 \%>\%
   train_spectra(
     df = .,
     tune.length = 3,
-    num.iterations = 3,
+    num.iterations = 2,
     best.model.metric = "RMSE",
     stratified.sampling = TRUE
   ) \%>\%

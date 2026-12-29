@@ -97,9 +97,11 @@ filtered.df <- ikeogu.2017.prepped %>%
     window.size = 15
     )
 
-filtered.df[1:5, c(1:5, (ncol(filtered.df) - 3):ncol(filtered.df))]
+filtered.df[1:5, 1:8]
 ```
-No outliers were identified in the example dataset. Note the if `return.distances` is set to `TRUE`, the rightmost column contains Mahalanobis distances (`h.distances`).
+No outliers were identified in the example dataset. Note that if `return.distances` is set to `TRUE`, Mahalanobis distances are in a column named `h.distances` between the metadata and the spectra.
+
+This cutoff is very conservative and will rarely flag outliers. See `?filter_spectra` for details.
 
 
 ## 4. Aggregate scans
@@ -186,21 +188,34 @@ Choose from random, stratified random, or a plant breeding-specific scheme from 
 
 If `cv.scheme` is set to `NULL`, the argument `stratified.sampling` is used to determine whether stratified random sampling should be performed. If `TRUE`, the reference values from the input `data.frame` (`train.data`) will be used to create a balanced split of data between the training and test sets in each training iteration.
 
-When using one of the four specialized cross-validation schemes ("CV1", "CV2", "CV0", or "CV00"), additional arguments are required:
-    - `trial1` contains the trial to be tested in subsequent model training functions. The first column contains unique identifiers, second contains genotypes, third contains reference values, followed by spectral columns. Include no other columns to right of spectra! Column names of spectra must start with "X", reference column must be named "reference", and genotype column must be named "genotype".
-    -`trial2`	contains a trial that has overlapping genotypes with `trial1` but that were grown in a different site/year (different environment). Formatting must be consistent with `trial1`.
-    - `trial3` contains a trial that may or may not contain genotypes that overlap with `trial1`. Formatting must be consistent with `trial1`.
+When using one of the four specialized cross-validation schemes ("CV1", "CV2", "CV0", or "CV00"), you supply your data as separate trials instead of through `train.data`, which is not needed and will be ignored. The same is true of `df` in `train_spectra()` and `save_model()`. These schemes cannot be combined with `test.data`, because the test set always comes from `trial1`. Each trial needs the same columns: unique identifiers, genotypes, reference values, and then spectra. Include no other columns to the right of spectra! Column names of spectra must start with "X", the reference column must be named "reference", and the genotype column must be named "genotype".
+
+- `trial1` is the trial you want to predict. `waves` holds out a portion of its genotypes to use as the test set, so `trial1` is required for every scheme, including "CV0" and "CV00".
+- `trial2` is a second environment (a different site or year) containing genotypes that overlap with `trial1`. Also required.
+- `trial3` is an optional third trial that may or may not share genotypes with `trial1`. When supplied, it adds to the training set for "CV0" and "CV00". It is not used by "CV1" or "CV2", so `waves` will give a warning and ignore it.
+
+Your choice of scheme determines how these trials are divided into training and test sets. In the table below, `t1.a` is the held out portion of `trial1` and `t1.b` is the remainder (the split is set by `proportion.train`), while `t2.b` is the portion of `trial2` sharing genotypes with `t1.b`.
+
+| `cv.scheme` | Training set                                            | Test set |
+|-------------|---------------------------------------------------------|----------|
+| "CV1"       | `t1.b` + `t2.b`                                          | `t1.a`   |
+| "CV2"       | `t1.b` + `trial2`                                        | `t1.a`   |
+| "CV0"       | `trial2` + `trial3`                                      | `t1.a`   |
+| "CV00"      | `trial2` + `trial3`, minus any genotypes found in `t1.a` | `t1.a`   |
+
+Note that "CV0" and "CV2" require genotypes that overlap between trials. If none are found, `format_cv()` will stop and suggest using "CV1" or "CV00" instead.
 
 Cross-validation schemes can also be formatted outside of `test_spectra()` using the function `format_cv()`. 
 
 ### 5.3. Train spectral prediction models
 Many of the arguments for `test_spectra()` are related to model training:
-   - `model.method` is the algorithm type to use for training. See the table below for more information
-   - `tune.length` is the number of PLS components to test. This argument is ignored if other algorithms are used
-   - `best.model.metric` indicates the metric used to decide which model is best ("RMSE" or "R-squared")
-   - `k-fold` specifies the number of folds used for cross-validation to tune model hyperparameters within the training set
-   - `num.iterations` sets the number of training iterations
-   - `proportion.train` is the fraction of samples to be included in the training set (default is 0.7)
+
+- `model.method` is the algorithm type to use for training. See the table below for more information
+- `tune.length` is the number of PLS components to test. This argument is ignored if other algorithms are used
+- `best.model.metric` indicates the metric used to decide which model is best ("RMSE" or "Rsquared")
+- `k.folds` specifies the number of folds used for cross-validation to tune model hyperparameters within the training set
+- `num.iterations` sets the number of training iterations
+- `proportion.train` is the fraction of samples to be included in the training set (default is 0.7)
 
 Models can also be trained with the standalone function `train_spectra()`. Model training is implemented with [`caret`](https://topepo.github.io/caret/).
    
@@ -254,13 +269,24 @@ results.list$importance[, 1:7]
 | Bias                       | Average difference between the predicted and observed values                       |
 | SEP                        | Standard error of prediction                                                       |
 | RMSE<sub>cv</sub>          | Root mean squared error of cross-validation                                        |
-| R<sup>2</sup><sub>cv</sub> | Coefficient of multiple determination of cross-validation for PLS models           |
+| R<sup>2</sup><sub>cv</sub> | Cross-validated coefficient of determination; definition depends on `model.method` (see note below) |
 | R<sup>2</sup><sub>sp</sub> | Squared Spearman’s rank correlation between predicted and observed test set values |
 | best.ncomp                 | Best number of components in a PLS model                                           |
 | best.ntree                 | Best number of trees in an RF model                                                |
 | best.mtry                  | Best number of variables to include at every decision point in an RF model         |
 
 *Many of the spectral model performance statistics are calculated using the function `postResampleSpectro()` from the `spectacles` package.
+
+Cross-validation statistics come from the resampling performed during model training: k-fold cross-validation for "pls", "svmLinear", and "svmRadial", with the number of folds set by `k.folds`, and out-of-bag estimation for "rf".
+
+**R<sup>2</sup><sub>cv</sub> is defined differently depending on `model.method`, so it should not be compared across methods:**
+
+| `model.method` | R<sup>2</sup><sub>cv</sub> definition |
+|----------------|----------------------------------------|
+| "pls", "svmLinear", "svmRadial" | Squared Pearson's correlation between predicted and observed values, averaged across folds |
+| "rf"                            | 1 - MSE/Var(y) from out-of-bag predictions, a true coefficient of determination |
+
+For the first three, R<sup>2</sup><sub>cv</sub> is the same type of statistic as R<sup>2</sup><sub>p</sub>. A squared correlation measures how closely predictions track observed values and is unaffected by bias or scaling error, so a model that consistently over- or under-predicts can still score well. Read it alongside Bias and CCC, which do capture calibration. The random forest value, by contrast, is reduced by bias and scaling error and can be negative.
 
 ## 6. Save trained prediction models with `save_model()`
   - Intended for a production environment

@@ -1,19 +1,33 @@
 # waves
 
-# waves 0.3.0 (development version)
+# waves 0.2.8
 
-* Bug fix: `save_model()` now correctly forwards `seed` to `test_spectra()`. Previously the argument was accepted but silently ignored, so every call ran with the default `seed = 1` regardless of the value supplied. This is the same class of bug fixed for `test_spectra()` in 0.2.7, one level up. Users who set a non-default `seed` in `save_model()` will see different (correctly seeded) results after this change.
-* `save_model()` now returns and writes model statistics in a consistent shape regardless of how many pretreatments are supplied. Previously a single pretreatment produced three rows (`mean`/`sd`/`mode`) with plain metric names, while multiple pretreatments produced one row with `_mean`/`_sd`/`_mode` suffixes. Both now produce the one-row suffixed form. Code that read `$best.model.stats$RMSEp` from a single-pretreatment call should now read `$best.model.stats$RMSEp_mean`.
-* Deprecated arguments in `train_spectra()`, `test_spectra()`, and `save_model()` now throw errors instead of warnings. In `save_model()` these are `save.model`, `wavelengths`, `autoselect.preprocessing`, and `preprocessing.method`.
-* `kernlab` is now listed under `Suggests`; it is required at runtime by the `svmLinear` and `svmRadial` model methods.
-* `train_spectra()` and `test_spectra()` now return variable importance for `svmLinear` models. Importance is computed from the primal weight vector (absolute values of `w = X_sv^T * alpha`).
+* Bug fix: `RMSEcv` and `R2cv` are now calculated from cross-validation for `pls` models. Previously they were calculated on the training data, which made models look better than they were. **Please recalculate any reported `RMSEcv` or `R2cv` values from PLS models.**
+* Bug fix: `test_spectra()` and `train_spectra()` now return an error if `test.data` and `cv.scheme` are used together. In versions 0.2.6 and 0.2.7, performance statistics ignored `cv.scheme` in this case. **Please rerun any affected analyses without `test.data`.**
+* Bug fix: Functions renamed in version 0.2.0 (e.g., `TrainSpectralModel()`, `FilterSpectra()`) now use the arguments supplied. Previously most were ignored and defaults were used. **Please rerun any analyses that used the old function names with non-default settings.**
+* Bug fix: When `trial1` was not sorted by genotype, stratified sampling with `cv.scheme` selected the wrong genotypes, so training and test sets were not balanced across the range of reference values. This is now fixed.
+* Bug fix: `seed` is now used when `cv.scheme` is provided or `stratified.sampling = FALSE`, and is passed from `save_model()` to `test_spectra()`. Results with the default `seed = 1` do not change.
+* Bug fix: "CV0" and "CV00" no longer add a duplicate row to the training set when `trial3` is not provided.
+* Bug fix: `predict_spectra()` now matches wavelengths by name for `pls` models. Previously predictions were incorrect if columns were in a different order than in the training data. Missing wavelengths or spectral values now return an error.
+* Bug fix: `format_cv()` now recognizes overlapping genotypes when trials are `tibble`s.
+* Bug fix: `filter_spectra()` now keeps the original column name when there is only one metadata column.
+* Bug fix: `plot_spectra()` no longer returns an error when `detect.outliers = FALSE` and `alternate.title = NULL`.
+* Bug fix: `train_spectra()` and `test_spectra()` no longer give deprecation warnings for arguments that were not supplied.
+* `train.data` and `df` are now optional, and ignored, when `cv.scheme` is used.
+* `trial3` is now ignored with a warning for "CV1" and "CV2". "CV2" now requires `trial1` and `trial2` to share genotypes, even if `trial3` is provided.
+* `train_spectra()` and `test_spectra()` now return variable importance for `svmLinear` models.
+* `kernlab` is now listed under `Suggests`. It is required for `svmLinear` and `svmRadial`.
+* Documentation updates:
+  - Clarified how `trial1`, `trial2`, and `trial3` are used in each cross-validation scheme.
+  - Corrected the description of `R2cv`, which is calculated differently for `rf` and should not be compared with other model methods.
+  - Noted that the outlier cutoff in `filter_spectra()` and `plot_spectra()` is very conservative and will rarely flag outliers. This will be addressed in a future version.
 
 # waves 0.2.7
 
 * Bug fix: Fixed namespace resolution error with `lifecycle::deprecated()` function calls that was causing "could not find function deprecated" errors for users. All function parameters now properly use `lifecycle::deprecated()` instead of `deprecated()`.
 * Bug fix: `train_spectra()` now correctly populates `RMSEcv` and `R2cv` for `rf`, `svmLinear`, and `svmRadial` model methods. Previously these were always `NA` for non-PLS models.
 * Bug fix: Replaced deprecated tidyr and dplyr functions across `plot_spectra()`, `aggregate_spectra()`, `train_spectra()`, and the `ikeogu.2017` example to resolve deprecation warnings.
-* Internal: Fixed `trainControl()` configuration in `train_spectra()` — changed `method` from `"repeatedcv"` (with no repeats set) to `"cv"` and removed a malformed `seeds` argument that was being silently ignored. Reproducibility is maintained via the existing `set.seed()` call.
+* Internal: Fixed `trainControl()` configuration in `train_spectra()`. Changed `method` from `"repeatedcv"` (with no repeats set) to `"cv"` and removed a malformed `seeds` argument that was being silently ignored. Reproducibility is maintained via the existing `set.seed()` call.
 * Bug fix: The final RF model returned by `train_spectra()` is now trained with 500 trees (the randomForest default) instead of `tune.length` (≤5). The tuned `mtry` from training iterations is now correctly applied to the final model.
 * Bug fix: The final SVM model returned by `train_spectra()` no longer incorrectly uses the `unique.id` column as a predictor. Training data is now subset to reference and spectral columns only, consistent with iterative model training.
 * Bug fix: The final PLS model returned by `train_spectra()` is now fit using the modal best `ncomp` from training iterations rather than `tune.length`. `predict_spectra()` now reads `ncomp` directly from the model object instead of the stats file.

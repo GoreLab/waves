@@ -15,7 +15,7 @@ reference values (optional), and columns of spectra. Spectral column names
 must start with "X".}
 
 \item{grouping.colnames}{Names of columns to be used as grouping variables.
-Minimum 2 variables required. Default is c("trial", "plot").}
+Default is "unique.id".}
 
 \item{reference.value.colname}{Name of reference column to be aggregated
 along with spectra. Default is "reference"}

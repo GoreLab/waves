@@ -30,7 +30,7 @@ get_mode <- function(vector.input) {
 #' @param return.model Deprecated; kept for compatibility
 #' @return `NULL` (warnings are issued as side effects)
 #' @keywords internal
-#' @importFrom lifecycle is_present deprecate_stop
+#' @importFrom lifecycle is_present deprecate_warn
 #' @noRd
 handle_deprecations <- function(function_name,
                                 wavelengths = lifecycle::deprecated(),
@@ -41,16 +41,16 @@ handle_deprecations <- function(function_name,
                                 return.model = lifecycle::deprecated()) {
   
   if (lifecycle::is_present(wavelengths)) {
-    lifecycle::deprecate_stop(
-      when = "0.3.0",
+    lifecycle::deprecate_warn(
+      when = "0.2.0",
       what = paste0(function_name, "(wavelengths)"),
       details = "Wavelength specification is now inferred from column names."
     )
   }
 
   if (lifecycle::is_present(preprocessing)) {
-    lifecycle::deprecate_stop(
-      when = "0.3.0",
+    lifecycle::deprecate_warn(
+      when = "0.2.0",
       what = paste0(function_name, "(preprocessing)"),
       details = paste(
         "Argument `preprocessing` is deprecated.",
@@ -61,8 +61,8 @@ handle_deprecations <- function(function_name,
   }
 
   if (lifecycle::is_present(rf.variable.importance)) {
-    lifecycle::deprecate_stop(
-      when = "0.3.0",
+    lifecycle::deprecate_warn(
+      when = "0.2.0",
       what = paste0(function_name, "(rf.variable.importance)"),
       details = "Variable importance is now output by default when
       `model.method` is set to `pls`, `rf`, or `svmLinear`."
@@ -70,24 +70,24 @@ handle_deprecations <- function(function_name,
   }
 
   if (lifecycle::is_present(output.summary)) {
-    lifecycle::deprecate_stop(
-      when = "0.3.0",
+    lifecycle::deprecate_warn(
+      when = "0.2.0",
       what = paste0(function_name, "(output.summary)"),
       details = "Summary output is now returned by default."
     )
   }
 
   if (lifecycle::is_present(save.model)) {
-    lifecycle::deprecate_stop(
-      when = "0.3.0",
+    lifecycle::deprecate_warn(
+      when = "0.2.0",
       what = paste0(function_name, "(save.model)"),
       details = "Models are now saved by default."
     )
   }
 
   if (lifecycle::is_present(return.model)) {
-    lifecycle::deprecate_stop(
-      when = "0.3.0",
+    lifecycle::deprecate_warn(
+      when = "0.2.0",
       what = paste0(function_name, "(return.model)"),
       details = "Trained models are now returned by default."
     )
@@ -157,6 +157,8 @@ validate_inputs <- function(train.data,
     rlang::abort('model.method must be "pls", "rf", "svmLinear", or "svmRadial".')
   }
 
+  validate_cv_scheme(cv.scheme, trial1, trial2, trial3, test.data)
+
   # Data column validation
   if (!rlang::has_name(train.data, "reference")) {
     rlang::abort('The training dataset must include a column named "reference".')
@@ -172,27 +174,6 @@ validate_inputs <- function(train.data,
 
   if (!is.null(test.data) && !(rlang::has_name(test.data, "unique.id"))) {
     rlang::abort('The test dataset must include a column named "unique.id"')
-  }
-
-  # CV scheme validation
-  if (!is.null(cv.scheme)) {
-    if (!(cv.scheme %in% c("CV1", "CV2", "CV0", "CV00"))) {
-      rlang::abort('cv.scheme must be NULL, "CV0", "CV00", "CV1", or "CV2".')
-    }
-    if (is.null(trial1)) {
-      rlang::abort("trial1 must be provided if using cv.scheme.")
-    }
-    if (is.null(trial2)) {
-      rlang::abort("trial2 must be provided if using cv.scheme.")
-    }
-    if (sum(colnames(trial1) != colnames(trial2)) > 0) {
-      rlang::abort("Column names must match for trial1 and trial2
-                   if using cv.scheme.")
-    }
-    if (!is.null(trial3) && sum(colnames(trial1) != colnames(trial3)) > 0) {
-      rlang::abort("Column names must match for trial1, trial2, and trial3
-                   if using cv.scheme and including trial3.")
-    }
   }
 
   # Missing values validation
@@ -219,6 +200,70 @@ validate_inputs <- function(train.data,
   }
 }
 
+#' Internal: validate cross-validation scheme inputs
+#'
+#' @param cv.scheme Cross-validation scheme
+#' @param trial1,trial2,trial3 Trial data for CV scheme
+#' @param test.data Test data frame, which cannot be combined with a CV scheme
+#' @return `NULL` (errors are thrown as side effects if validation fails)
+#' @keywords internal
+#' @importFrom rlang abort
+#' @noRd
+validate_cv_scheme <- function(cv.scheme, trial1, trial2, trial3 = NULL,
+                               test.data = NULL) {
+  if (!is.null(cv.scheme)) {
+    if (!(cv.scheme %in% c("CV1", "CV2", "CV0", "CV00"))) {
+      rlang::abort('cv.scheme must be NULL, "CV0", "CV00", "CV1", or "CV2".')
+    }
+    if (!is.null(test.data)) {
+      rlang::abort(paste(
+        "test.data cannot be used with cv.scheme. The test set is a held-out",
+        "portion of trial1. Remove test.data, or set cv.scheme = NULL to test",
+        "on test.data."
+      ))
+    }
+    if (is.null(trial1)) {
+      rlang::abort("trial1 must be provided if using cv.scheme.
+                   trial1 is the trial you want to predict: a portion of its
+                   genotypes is held out to form the test set for every scheme,
+                   including CV0 and CV00. Training data comes from trial2 and,
+                   optionally, trial3.")
+    }
+    if (is.null(trial2)) {
+      rlang::abort("trial2 must be provided if using cv.scheme.
+                   trial2 supplies training data from a second environment.
+                   Only trial3 is optional.")
+    }
+    if (sum(colnames(trial1) != colnames(trial2)) > 0) {
+      rlang::abort("Column names must match for trial1 and trial2
+                   if using cv.scheme.")
+    }
+    if (!is.null(trial3) && sum(colnames(trial1) != colnames(trial3)) > 0) {
+      rlang::abort("Column names must match for trial1, trial2, and trial3
+                   if using cv.scheme and including trial3.")
+    }
+  }
+}
+
+#' Internal: drop trial3 when the cross-validation scheme does not use it
+#'
+#' @param cv.scheme Cross-validation scheme
+#' @param trial3 Optional third trial
+#' @return `trial3`, or `NULL` with a warning if `cv.scheme` is "CV1" or "CV2"
+#' @keywords internal
+#' @importFrom rlang warn
+#' @noRd
+drop_unused_trial3 <- function(cv.scheme, trial3 = NULL) {
+  if (!is.null(trial3) && cv.scheme %in% c("CV1", "CV2")) {
+    rlang::warn(paste0(
+      'trial3 is not used by cv.scheme = "', cv.scheme, '" and will be ignored. ',
+      'Only "CV0" and "CV00" use trial3 as training data.'
+    ))
+    return(NULL)
+  }
+  trial3
+}
+
 #' Internal: partition data for training and testing
 #' 
 #' Handles stratified and random splits as well as CV-scheme formatting.
@@ -233,6 +278,7 @@ validate_inputs <- function(train.data,
 #' @param cv.scheme Cross-validation scheme
 #' @param trial1,trial2,trial3 Trial data for CV scheme
 #' @param train.index Pre-calculated training indices (for stratified sampling)
+#' @param seed Seed for the first iteration, increased by 1 for each iteration after
 #' @return List containing train and test data for current iteration
 #' @keywords internal
 #' @importFrom caret createDataPartition
@@ -248,7 +294,8 @@ partition_data <- function(df,
                                      trial1 = NULL,
                                      trial2 = NULL,
                                      trial3 = NULL,
-                                     train.index = NULL) {
+                                     train.index = NULL,
+                                     seed = 1) {
   
   # Determine partition input
   if (is.null(test.data)) {
@@ -257,6 +304,10 @@ partition_data <- function(df,
     partition.input.df <- test.data
   }
   
+  if (!is.null(seed)) {
+    seed <- seed + iteration - 1
+  }
+
   partition.nrow <- nrow(partition.input.df)
   train.size <- round(proportion.train * partition.nrow)
   
@@ -274,7 +325,7 @@ partition_data <- function(df,
       cv.scheme = cv.scheme,
       stratified.sampling = stratified.sampling,
       proportion.train = proportion.train,
-      seed = iteration,
+      seed = seed,
       remove.genotype = TRUE
     )
     return(list(train = formatted.lists$train.set, test = formatted.lists$test.set))
@@ -293,7 +344,7 @@ partition_data <- function(df,
     }
   } else {
     # Random sample (not stratified)
-    set.seed(iteration)  # Different seed for each iteration
+    set.seed(seed)  # Different seed for each iteration
     train.idx <- sort(sample(
       x = seq_len(partition.nrow),
       size = train.size,
@@ -344,7 +395,6 @@ create_cv_control <- function(k.folds = 5) {
 #' @return List containing model object, predictions and model performance metrics
 #' @keywords internal
 #' @importFrom caret trainControl train varImp
-#' @importFrom pls R2 RMSEP
 #' @importFrom stats predict
 #' @noRd
 train_individual_model <- function(train.ref.spectra,
@@ -381,9 +431,12 @@ train_individual_model <- function(train.ref.spectra,
       newdata = test.spectra,
       ncomp = best.ncomp
     ))
-    R2cv <- pls::R2(data.trained$finalModel, ncomp = best.ncomp)[["val"]][2]
-    RMSEcv <- pls::RMSEP(data.trained$finalModel, ncomp = best.ncomp)[["val"]][2]
-    
+    # Get cross-validation statistics for the best number of components from
+    # caret's resampling results
+    best.results <- merge(data.trained$bestTune, data.trained$results)
+    RMSEcv <- best.results$RMSE
+    R2cv <- best.results$Rsquared
+
   } else if (model.method == "svmLinear") {
     predicted.values <- as.numeric(predict(data.trained, newdata = test.spectra))
     best.results <- merge(data.trained$bestTune, data.trained$results)
@@ -427,16 +480,14 @@ train_individual_model <- function(train.ref.spectra,
   } else if (model.method == "svmLinear") {
     # caret does not support varImp for svmLinear regression. Importance is
     # computed from the primal weight vector: w = X_sv^T * alpha, where X_sv
-    # are the support vectors and alpha are the dual coefficients. Absolute
-    # values give per-wavelength importance (standard for linear SVM).
+    # are the scaled support vectors used to fit the model and alpha are the
+    # dual coefficients. Absolute values give per-wavelength importance
+    # (standard for linear SVM).
     importance.df <- tryCatch({
-      X <- as.matrix(train.ref.spectra[, -1])
-      alpha <- data.trained$finalModel@alpha
-      sv_idx <- data.trained$finalModel@SVindex
-      w <- t(X[sv_idx, ]) %*% alpha
+      w <- t(data.trained$finalModel@xmatrix) %*% data.trained$finalModel@alpha
       data.frame(
         Overall = abs(as.vector(w)),
-        row.names = colnames(X)
+        row.names = names(train.ref.spectra)[-1]
       )
     }, error = function(e) {
       warning("Could not compute variable importance for svmLinear: ",
@@ -491,7 +542,7 @@ calculate_performance <- function(predicted.values,
   R2sp <- cor(predicted.values, reference.values, method = "spearman")^2
   
   # Call spectacles and handle SE to SEP column naming
-  tryCatch({
+  spectacles.df <- tryCatch({
     spectacles.result <- spectacles::postResampleSpectro(
       pred = predicted.values,
       obs = reference.values
@@ -502,10 +553,11 @@ calculate_performance <- function(predicted.values,
     if ("SE" %in% names(spectacles.df)) {
       names(spectacles.df)[names(spectacles.df) == "SE"] <- "SEP"
     }
-    
+
+    spectacles.df
   }, error = function(e) {
     # If spectacles fails, create default values
-    spectacles.df <<- data.frame(
+    data.frame(
       RMSE = NA, Rsquared = NA, RPD = NA, RPIQ = NA, 
       CCC = NA, Bias = NA, SEP = NA
     )
@@ -596,7 +648,12 @@ process_pretreatment_data <- function(df.list,
   if (!is.null(cv.scheme)) {
     processed.trial1 <- df.list[[methods.list[i]]][seq_len(nrow(trial1)), ]
     processed.trial2 <- df.list[[methods.list[i]]][(nrow(trial1) + 1):(nrow(trial1) + nrow(trial2)), ]
-    processed.trial3 <- df.list[[methods.list[i]]][(nrow(trial1) + nrow(trial2) + 1):nrow(df.list[[methods.list[i]]]), ]
+    # trial3 is optional, so only subset it when it was supplied
+    if (is.null(trial3)) {
+      processed.trial3 <- NULL
+    } else {
+      processed.trial3 <- df.list[[methods.list[i]]][(nrow(trial1) + nrow(trial2) + 1):nrow(df.list[[methods.list[i]]]), ]
+    }
   } else {
     processed.trial1 <- NULL
     processed.trial2 <- NULL

@@ -33,9 +33,9 @@ AggregateSpectra <- function(
                             "aggregate_spectra()")
   aggregate_spectra(
     df,
-    grouping.colnames = c("unique.id"),
-    reference.value.colname = "reference",
-    agg.function = "mean"
+    grouping.colnames = grouping.colnames,
+    reference.value.colname = reference.value.colname,
+    agg.function = agg.function
   )
 }
 
@@ -48,8 +48,8 @@ DoPreprocessing <- function(
   lifecycle::deprecate_warn("0.2.0", "DoPreprocessing()", "pretreat_spectra()")
   pretreat_spectra(
     df,
-    test.data = NULL,
-    pretreatment = 1)
+    test.data = test.data,
+    pretreatment = pretreatment)
 }
 
 #' @rdname rename
@@ -64,11 +64,11 @@ FilterSpectra <- function(
   lifecycle::deprecate_warn("0.2.0", "FilterSpectra()", "filter_spectra()")
   filter_spectra(
     df,
-    filter = TRUE,
-    return.distances = FALSE,
-    num.col.before.spectra = 4,
-    window.size = 10,
-    verbose = TRUE
+    filter = filter,
+    return.distances = return.distances,
+    num.col.before.spectra = num.col.before.spectra,
+    window.size = window.size,
+    verbose = verbose
   )
 }
 
@@ -87,12 +87,12 @@ FormatCV <- function(
   format_cv(
     trial1,
     trial2,
-    trial3 = NULL,
+    trial3 = trial3,
     cv.scheme,
-    stratified.sampling = TRUE,
-    proportion.train = 0.7,
-    seed = NULL,
-    remove.genotype = FALSE
+    stratified.sampling = stratified.sampling,
+    proportion.train = proportion.train,
+    seed = seed,
+    remove.genotype = remove.genotype
   )
 }
 
@@ -109,12 +109,12 @@ PlotSpectra <- function(
   lifecycle::deprecate_warn("0.2.0", "PlotSpectra()", "plot_spectra()")
   plot_spectra(
     df,
-    num.col.before.spectra = 1,
-    window.size = 10,
-    detect.outliers = TRUE,
-    color = NULL,
-    alternate.title = NULL,
-    verbose = TRUE
+    num.col.before.spectra = num.col.before.spectra,
+    window.size = window.size,
+    detect.outliers = detect.outliers,
+    color = color,
+    alternate.title = alternate.title,
+    verbose = verbose
   )
 }
 
@@ -131,7 +131,7 @@ PredictFromSavedModel <- function(
     input.data,
     model.stats.location,
     model.location,
-    model.method = "pls"
+    model.method = model.method
   )
 }
 
@@ -157,22 +157,22 @@ SaveModel <- function(
     verbose = TRUE) {
   lifecycle::deprecate_warn("0.2.0", "SaveModel()", "save_model()")
   save_model(df,
-    write.model = TRUE,
-    pretreatment = 1,
-    model.save.folder = NULL,
-    model.name = "PredictionModel",
-    best.model.metric = "RMSE",
-    k.folds = 5,
-    proportion.train = 0.7,
-    tune.length = 50,
-    model.method = "pls",
-    num.iterations = 10,
-    stratified.sampling = TRUE,
-    cv.scheme = NULL,
-    trial1 = NULL,
-    trial2 = NULL,
-    trial3 = NULL,
-    verbose = TRUE
+    write.model = save.model,
+    pretreatment = pretreatment,
+    model.save.folder = model.save.folder,
+    model.name = model.name,
+    best.model.metric = best.model.metric,
+    k.folds = k.folds,
+    proportion.train = proportion.train,
+    tune.length = tune.length,
+    model.method = model.method,
+    num.iterations = num.iterations,
+    stratified.sampling = stratified.sampling,
+    cv.scheme = cv.scheme,
+    trial1 = trial1,
+    trial2 = trial2,
+    trial3 = trial3,
+    verbose = verbose
   )
 }
 
@@ -200,20 +200,20 @@ TestModelPerformance <- function(
   test_spectra(
     train.data,
     num.iterations,
-    test.data = NULL,
-    pretreatment = 1,
-    k.folds = 5,
-    proportion.train = 0.7,
-    tune.length = 50,
-    model.method = "pls",
-    best.model.metric = "RMSE",
-    stratified.sampling = TRUE,
-    cv.scheme = NULL,
-    trial1 = NULL,
-    trial2 = NULL,
-    trial3 = NULL,
-    split.test = FALSE,
-    verbose = TRUE
+    test.data = test.data,
+    pretreatment = pretreatment,
+    k.folds = k.folds,
+    proportion.train = proportion.train,
+    tune.length = tune.length,
+    model.method = model.method,
+    best.model.metric = best.model.metric,
+    stratified.sampling = stratified.sampling,
+    cv.scheme = cv.scheme,
+    trial1 = trial1,
+    trial2 = trial2,
+    trial3 = trial3,
+    split.test = split.test,
+    verbose = verbose
   )
 }
 
@@ -239,18 +239,18 @@ TrainSpectralModel <- function(
   train_spectra(
     df,
     num.iterations,
-    test.data = NULL,
-    k.folds = 5,
-    proportion.train = 0.7,
-    tune.length = 50,
-    model.method = "pls",
-    best.model.metric = "RMSE",
-    stratified.sampling = TRUE,
-    cv.scheme = NULL,
-    trial1 = NULL,
-    trial2 = NULL,
-    trial3 = NULL,
-    split.test = FALSE,
-    verbose = TRUE
+    test.data = test.data,
+    k.folds = k.folds,
+    proportion.train = proportion.train,
+    tune.length = tune.length,
+    model.method = model.method,
+    best.model.metric = best.model.metric,
+    stratified.sampling = stratified.sampling,
+    cv.scheme = cv.scheme,
+    trial1 = trial1,
+    trial2 = trial2,
+    trial3 = trial3,
+    split.test = split.test,
+    verbose = verbose
   )
 }

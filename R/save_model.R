@@ -26,7 +26,7 @@
 #'
 #' @importFrom utils write.csv
 #' @importFrom rlang abort
-#' @importFrom lifecycle deprecated is_present deprecate_stop
+#' @importFrom lifecycle deprecated is_present deprecate_warn
 #' @importFrom tibble add_column
 #' @importFrom magrittr %>%
 #'
@@ -39,6 +39,7 @@
 #' @examples
 #' \donttest{
 #' library(magrittr)
+#' # num.iterations is set low to keep this example fast
 #' test.model <- ikeogu.2017 %>%
 #'   dplyr::filter(study.name == "C16Mcal") %>%
 #'   dplyr::rename(reference = DMC.oven,
@@ -48,15 +49,15 @@
 #'   save_model(
 #'     df = .,
 #'     write.model = FALSE,
-#'     pretreatment = 1:13,
+#'     pretreatment = 1:2,
 #'     model.name = "my_prediction_model",
 #'     tune.length = 3,
-#'     num.iterations = 3
+#'     num.iterations = 1
 #'   )
 #' summary(test.model$best.model)
 #' test.model$best.model.stats
 #' }
-save_model <- function(df,
+save_model <- function(df = NULL,
                        write.model = TRUE,
                        pretreatment = 1,
                        model.save.folder = NULL,
@@ -79,27 +80,27 @@ save_model <- function(df,
                        autoselect.preprocessing = lifecycle::deprecated(),
                        preprocessing.method = lifecycle::deprecated()) {
 
-  # Deprecated arguments -- these now throw errors, consistent with
-  # train_spectra() and test_spectra() (see handle_deprecations()).
+  # Deprecate warnings
   if (lifecycle::is_present(save.model)) {
-    lifecycle::deprecate_stop(
-      when = "0.3.0",
+    lifecycle::deprecate_warn(
+      when = "0.2.0",
       what = "save_model(save.model)",
       with = "save_model(write.model)"
     )
+    write.model <- save.model
   }
 
   if (lifecycle::is_present(wavelengths)) {
-    lifecycle::deprecate_stop(
-      when = "0.3.0",
+    lifecycle::deprecate_warn(
+      when = "0.2.0",
       what = "save_model(wavelengths)",
       details = "Wavelength specification is now inferred from column names."
     )
   }
 
   if (lifecycle::is_present(autoselect.preprocessing)) {
-    lifecycle::deprecate_stop(
-      when = "0.3.0",
+    lifecycle::deprecate_warn(
+      when = "0.2.0",
       what = "save_model(autoselect.preprocessing)",
       details = "If multiple pretreatment methods are supplied,
       the best will be selected automatically."
@@ -107,8 +108,8 @@ save_model <- function(df,
   }
 
   if (lifecycle::is_present(preprocessing.method)) {
-    lifecycle::deprecate_stop(
-      when = "0.3.0",
+    lifecycle::deprecate_warn(
+      when = "0.2.0",
       what = "save_model(preprocessing.method)",
       with = "save_model(pretreatment)"
     )
@@ -119,7 +120,11 @@ save_model <- function(df,
     rlang::abort('best.model.metric must be either "RMSE" or "Rsquared"')
   }
 
-  if (nrow(df) != nrow(na.omit(df))) {
+  if (is.null(df) && is.null(cv.scheme)) {
+    rlang::abort("df must be provided unless using cv.scheme.")
+  }
+
+  if (is.null(cv.scheme) && nrow(df) != nrow(na.omit(df))) {
     rlang::abort("Training data cannot contain missing values.")
   }
 
@@ -160,13 +165,9 @@ save_model <- function(df,
 
   if (length(pretreatment) == 1) {
     best.model <- training.results$model
-    # Widen to a single row so the returned and saved statistics have the same
-    # shape regardless of how many pretreatments were supplied. test_spectra()
-    # already returns the wide form when multiple pretreatments are used.
     best.model.stats <- training.results$summary.model.performance %>%
       tibble::add_column(Pretreatment = methods.list[pretreatment],
-                         .before = "SummaryType") %>%
-      widen_summary()
+                         .before = "SummaryType")
     if (verbose) print(best.model.stats)
   }
 
