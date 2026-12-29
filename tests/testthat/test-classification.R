@@ -231,3 +231,19 @@ test_that("predict_spectra returns class labels for a classification model", {
   expect_true(all(preds$predicted.values %in% levels(cls_df$reference)))
   expect_false(is.numeric(preds$predicted.values))
 })
+
+# ── Cross-validation schemes ───────────────────────────────────────────────────
+
+test_that("task is detected from the trials when df is not provided", {
+  skip_on_cran()
+  trial <- cbind(bin_df[, 1, drop = FALSE],
+                 genotype = rep(1:20, length.out = nrow(bin_df)),
+                 bin_df[, c("reference", paste0("X", seq(400, 2400, 50)))])
+  result <- suppressWarnings(
+    save_model(write.model = FALSE, pretreatment = 1, num.iterations = 1,
+               tune.length = 3, cv.scheme = "CV1", trial1 = trial,
+               trial2 = trial, stratified.sampling = FALSE, verbose = FALSE)
+  )
+  expect_true("Accuracy_mean" %in% names(result$best.model.stats))
+  expect_equal(result$best.model$modelType, "Classification")
+})

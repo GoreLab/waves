@@ -229,6 +229,18 @@ train_spectra <- function(df = NULL,
     return.model = return.model
   )
 
+  # Error handling ---------------------------
+  if (!is.null(cv.scheme)) {
+    validate_cv_scheme(cv.scheme, trial1, trial2, trial3, test.data)
+    trial3 <- drop_unused_trial3(cv.scheme, trial3)
+    # CV schemes use the trials in place of df
+    df <- na.omit(rbind(trial1, trial2, trial3))
+  }
+
+  if (is.null(df)) {
+    rlang::abort("df must be provided unless using cv.scheme.")
+  }
+
   # Detect task (regression vs classification) from the reference column ------
   # A factor reference triggers classification; numeric triggers regression.
   task <- detect_task(df$reference)
@@ -247,18 +259,6 @@ train_spectra <- function(df = NULL,
       levels(df$reference)[1],
       "' (first level of reference). Reorder levels to change it.\n"
     ))
-  }
-
-  # Error handling ---------------------------
-  if (!is.null(cv.scheme)) {
-    validate_cv_scheme(cv.scheme, trial1, trial2, trial3, test.data)
-    trial3 <- drop_unused_trial3(cv.scheme, trial3)
-    # CV schemes use the trials in place of df
-    df <- na.omit(rbind(trial1, trial2, trial3))
-  }
-
-  if (is.null(df)) {
-    rlang::abort("df must be provided unless using cv.scheme.")
   }
 
   validate_inputs(

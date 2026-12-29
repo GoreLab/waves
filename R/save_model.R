@@ -129,10 +129,13 @@ save_model <- function(df = NULL,
     )
   }
 
-  # Detect task (regression vs classification) from the reference column and
-  # adjust the selection metric so a factor reference works without also
-  # requiring best.model.metric to be changed from its regression default.
-  task <- detect_task(df$reference)
+  # Detect task (regression vs classification) from the reference column, using
+  # trial1 if cv.scheme is provided because df is ignored. Adjust the selection
+  # metric so a factor reference works without also requiring best.model.metric
+  # to be changed from its regression default.
+  task <- detect_task(
+    if (is.null(cv.scheme)) df$reference else trial1$reference
+  )
   if (task == "classification" && best.model.metric %in% c("RMSE", "Rsquared")) {
     best.model.metric <- "Accuracy"
   }
