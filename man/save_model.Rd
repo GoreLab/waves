@@ -5,7 +5,7 @@
 \title{Save spectral prediction model and model performance statistics}
 \usage{
 save_model(
-  df,
+  df = NULL,
   write.model = TRUE,
   pretreatment = 1,
   model.save.folder = NULL,
@@ -36,7 +36,8 @@ other columns to right of spectra! Column names of spectra must start with
 "X" and reference column must be named "reference". The task is detected
 from the \code{reference} column: a \code{numeric} reference triggers
 regression (the default behavior), while a \code{factor} reference triggers
-classification.}
+classification. Not needed if \code{cv.scheme} is provided, in which case
+the trial arguments are used instead.}
 
 \item{write.model}{If \code{TRUE}, the trained model will be saved in .Rds
 format to the location specified by \code{model.save.folder}. If
@@ -115,27 +116,31 @@ Options for \code{cv.scheme} include:
 }}
 
 \item{trial1}{\code{data.frame} object that is for use only when
-\code{cv.scheme} is provided. Contains the trial to be tested in subsequent
-model training functions. The first column contains unique identifiers,
-second contains genotypes, third contains reference values, followed by
-spectral columns. Include no other columns to right of spectra! Column
-names of spectra must start with "X", reference column must be named
-"reference", and genotype column must be named "genotype".}
+\code{cv.scheme} is provided. This is the trial you want to predict: a
+portion of its genotypes is held out to form the test set for every
+scheme, so it is required even for "CV0" and "CV00". The first column
+contains unique identifiers, second contains genotypes, third contains
+reference values, followed by spectral columns. Include no other columns
+to right of spectra! Column names of spectra must start with "X",
+reference column must be named "reference", and genotype column must be
+named "genotype".}
 
 \item{trial2}{\code{data.frame} object that is for use only when
 \code{cv.scheme} is provided. This data.frame contains a trial that has
 overlapping genotypes with \code{trial1} but that were grown in a different
-site/year (different environment). Formatting must be consistent with
-\code{trial1}.}
+site/year (different environment). It supplies training data and is
+required. Formatting must be consistent with \code{trial1}.}
 
 \item{trial3}{\code{data.frame} object that is for use only when
 \code{cv.scheme} is provided. This data.frame contains a trial that may or
-may not contain genotypes that overlap with \code{trial1}. Formatting must
-be consistent with \code{trial1}.}
+may not contain genotypes that overlap with \code{trial1}. It is optional,
+and when supplied it adds training data for the "CV0" and "CV00" schemes.
+It is ignored with a warning for "CV1" and "CV2".
+Formatting must be consistent with \code{trial1}.}
 
 \item{seed}{Integer to be used internally as input for \code{set.seed()}.
-Only used if \code{stratified.sampling = TRUE}. In all other cases, seed
-is set to the current iteration number. Default is 1.}
+If \code{stratified.sampling = FALSE} or \code{cv.scheme} is provided, the
+seed is increased by 1 for each iteration after the first. Default is 1.}
 
 \item{verbose}{If \code{TRUE}, the number of rows removed through filtering
 will be printed to the console. Default is \code{TRUE}.}
@@ -174,6 +179,7 @@ Wrapper that uses \code{\link{pretreat_spectra}},
 \examples{
 \donttest{
 library(magrittr)
+# num.iterations is set low to keep this example fast
 test.model <- ikeogu.2017 \%>\%
   dplyr::filter(study.name == "C16Mcal") \%>\%
   dplyr::rename(reference = DMC.oven,
@@ -183,10 +189,10 @@ test.model <- ikeogu.2017 \%>\%
   save_model(
     df = .,
     write.model = FALSE,
-    pretreatment = 1:13,
+    pretreatment = 1:2,
     model.name = "my_prediction_model",
     tune.length = 3,
-    num.iterations = 3
+    num.iterations = 1
   )
 summary(test.model$best.model)
 test.model$best.model.stats

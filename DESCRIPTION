@@ -1,6 +1,6 @@
 Package: waves
 Title: Vis-NIR Spectral Analysis Wrapper
-Version: 0.2.7.9000
+Version: 0.2.8
 Authors@R: 
     c(person(given = "Jenna",
              family = "Hershberger",
@@ -58,4 +58,3 @@ Encoding: UTF-8
 LazyData: true
 VignetteBuilder: knitr, rmarkdown
 Config/roxygen2/version: 8.0.0
-RoxygenNote: 7.3.3

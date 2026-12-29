@@ -53,6 +53,7 @@
 #' @examples
 #' \donttest{
 #' library(magrittr)
+#' # num.iterations is set low to keep this example fast
 #' test.model <- ikeogu.2017 %>%
 #'   dplyr::filter(study.name == "C16Mcal") %>%
 #'   dplyr::rename(reference = DMC.oven,
@@ -62,15 +63,15 @@
 #'   save_model(
 #'     df = .,
 #'     write.model = FALSE,
-#'     pretreatment = 1:13,
+#'     pretreatment = 1:2,
 #'     model.name = "my_prediction_model",
 #'     tune.length = 3,
-#'     num.iterations = 3
+#'     num.iterations = 1
 #'   )
 #' summary(test.model$best.model)
 #' test.model$best.model.stats
 #' }
-save_model <- function(df,
+save_model <- function(df = NULL,
                        write.model = TRUE,
                        pretreatment = 1,
                        model.save.folder = NULL,
@@ -165,7 +166,11 @@ save_model <- function(df,
     }
   }
 
-  if (nrow(df) != nrow(na.omit(df))) {
+  if (is.null(df) && is.null(cv.scheme)) {
+    rlang::abort("df must be provided unless using cv.scheme.")
+  }
+
+  if (is.null(cv.scheme) && nrow(df) != nrow(na.omit(df))) {
     rlang::abort("Training data cannot contain missing values.")
   }
 

@@ -56,6 +56,10 @@ predict_spectra <- function(input.data,
     )
   }
 
+  if (anyNA(dplyr::select(input.data, tidyselect::starts_with("X")))) {
+    rlang::abort("input.data cannot contain missing spectral values.")
+  }
+
   # Load model and model statistics ---------------------------
   model.stats <- read.csv(model.stats.location)
   model.object <- readRDS(model.location)
@@ -91,8 +95,14 @@ predict_spectra <- function(input.data,
       predicted.values <- as.character(predict(final.model, newdata = pretreated))
     }
   } else if (model.method == "pls") {
+    # Match spectral columns by name, as the other model methods do
+    model.wavelengths <- rownames(final.model$coefficients)
+    if (!all(model.wavelengths %in% colnames(pretreated))) {
+      rlang::abort("input.data must include all of the wavelengths used to train
+                   the model.")
+    }
     predicted.values <- as.numeric(predict(final.model,
-      newdata = as.matrix(pretreated[2:ncol(pretreated)]),
+      newdata = as.matrix(pretreated[, model.wavelengths, drop = FALSE]),
       ncomp = final.model$ncomp
     ))
   } else if (model.method == "svmLinear") {

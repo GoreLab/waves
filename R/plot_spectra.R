@@ -5,6 +5,10 @@
 #'  Mahalanobis distance is used to calculate outliers, which are both
 #'  identified on the plot. Rows from the original dataframe are printed to the
 #'  console for each outlier that is identified.
+#' @details Outliers are identified with the same cutoff as
+#'  \code{\link{filter_spectra}}, which is very conservative and will rarely flag
+#'  outliers. See the details section of \code{\link{filter_spectra}} for more
+#'  information.
 #' @author Jenna Hershberger \email{jmh579@@cornell.edu}
 #'
 #' @inheritParams filter_spectra
@@ -23,9 +27,9 @@
 #' @param color String or vector of strings indicating colors to be passed to
 #'  \code{\link[ggplot2]{ggplot}}. Default is default
 #'  \code{\link[ggplot2]{ggplot}} colors.
-#' @param alternate.title String to be used as plot title. If
+#' @param alternate.title String to be used as plot title. If \code{NULL} and
 #'  \code{detect.outliers} is \code{TRUE}, a descriptive title will be supplied.
-#'  If \code{detect.outliers} is \code{FALSE}, default is no title will be used.
+#'  Default is no title.
 #' @param wavelengths DEPRECATED \code{wavelengths} is no
 #'  longer supported; this information is now inferred from
 #'  \code{df} column names
@@ -189,9 +193,7 @@ plot_spectra <- function(df,
     }
 
     # Plot title
-    if (!is.null(alternate.title)) {
-      plot.title <- alternate.title
-    }
+    plot.title <- alternate.title
 
     # Prepare data frame for plotting ---------------------------
     prepped.df <- df %>%

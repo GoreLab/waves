@@ -16,7 +16,9 @@
 #'   contains reference values, followed by spectral columns. Include no other
 #'   columns to right of spectra! Column names of spectra must start with "X"
 #'   and reference column must be named "reference". A \code{numeric} reference
-#'   triggers regression; a \code{factor} reference triggers classification.
+#'   triggers regression; a \code{factor} reference triggers classification. Not
+#'   needed if \code{cv.scheme} is provided, in which case \code{train.data} is
+#'   ignored and the trial arguments are used instead.
 #' @param preprocessing DEPRECATED please use
 #'   \code{pretreatment} to specify the specific pretreatment(s) to test.
 #'   For behavior identical to that of \code{preprocessing = TRUE}, set
@@ -83,8 +85,13 @@
 #'     every decision point in an RF model
 #'     }
 #'   \item \strong{RMSECV}, the root mean squared error of cross-validation
-#'   \item \strong{R2cv}, the coefficient of multiple determination of
-#'   cross-validation for PLSR models
+#'   (k-fold resamples for "pls", "svmLinear", and "svmRadial"; out-of-bag for
+#'   "rf")
+#'   \item \strong{R2cv}, the cross-validated coefficient of determination. Its
+#'   definition depends on the model method and so is not comparable across
+#'   them: a squared Pearson’s correlation for "pls", "svmLinear", and
+#'   "svmRadial", and \eqn{1 - MSE/Var(y)} from out-of-bag predictions for
+#'   "rf". See \code{\link{train_spectra}} for details.
 #'   \item \strong{RMSEP}, the root mean squared error of prediction
 #'   \item \strong{R2p}, the squared Pearson’s correlation between predicted and
 #'   observed test set values
@@ -112,11 +119,11 @@
 #'   test_spectra(
 #'     train.data = .,
 #'     tune.length = 3,
-#'     num.iterations = 3,
+#'     num.iterations = 2,
 #'     pretreatment = 1
 #'   )
 #' }
-test_spectra <- function(train.data,
+test_spectra <- function(train.data = NULL,
                          num.iterations,
                          test.data = NULL,
                          pretreatment = 1,
@@ -148,6 +155,17 @@ test_spectra <- function(train.data,
   )
 
   # Error handling ---------------------------
+  # CV schemes use the trials in place of train.data
+  if (!is.null(cv.scheme)) {
+    validate_cv_scheme(cv.scheme, trial1, trial2, trial3, test.data)
+    trial3 <- drop_unused_trial3(cv.scheme, trial3)
+    train.data <- rbind(trial1, trial2, trial3)
+  }
+
+  if (is.null(train.data)) {
+    rlang::abort("train.data must be provided unless using cv.scheme.")
+  }
+
   validate_inputs(
     train.data = train.data,
     test.data = test.data,
@@ -164,10 +182,6 @@ test_spectra <- function(train.data,
   # Perform pretreatments on everything ---------------------------
   # Returns a list of data frames,
   # one for each transformation specified by pretreatment argument
-  if (!is.null(cv.scheme)) {
-    train.data <- rbind(trial1, trial2, trial3)
-  }
-
   n.train <- nrow(train.data)
   n.test <- ifelse(is.null(test.data), 0, nrow(test.data))
 

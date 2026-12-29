@@ -11,12 +11,13 @@
 #'   "X" and reference column must be named "reference". The task is detected
 #'   from the \code{reference} column: a \code{numeric} reference triggers
 #'   regression (the default behavior), while a \code{factor} reference triggers
-#'   classification.
+#'   classification. Not needed if \code{cv.scheme} is provided, in which case
+#'   the trial arguments are used instead.
 #' @param num.iterations Number of training iterations to perform
 #' @param test.data \code{data.frame} with same specifications as \code{df}. Use
 #'   if specific test set is desired for hyperparameter tuning. If \code{NULL},
-#'   function will automatically train with a stratified sample of 70\%. Default
-#'   is \code{NULL}.
+#'   function will automatically train with a stratified sample of 70\%. Cannot be
+#'   used with \code{cv.scheme}. Default is \code{NULL}.
 #' @param k.folds Number indicating the number of folds for k-fold
 #' cross-validation during model training. Default is 5.
 #' @param tune.length Number delineating search space for tuning of the PLSR
@@ -43,8 +44,8 @@
 #'   of the provided \code{train.data} will be used for testing. Default is
 #'   \code{FALSE}.
 #' @param seed Integer to be used internally as input for \code{set.seed()}.
-#' Only used if \code{stratified.sampling = TRUE}. In all other cases, seed
-#' is set to the current iteration number. Default is 1.
+#'   If \code{stratified.sampling = FALSE} or \code{cv.scheme} is provided, the
+#'   seed is increased by 1 for each iteration after the first. Default is 1.
 #' @param verbose If \code{TRUE}, the number of rows removed through filtering
 #'   will be printed to the console. Default is \code{TRUE}.
 #' @param save.model DEPRECATED \code{save.model = FALSE} is no
@@ -134,9 +135,25 @@
 #'     \item \strong{Best.mtry}, the best number of variables to include at
 #'     every decision point in an RF model
 #'     }
-#'   \item \strong{RMSECV}, the root mean squared error of cross-validation
-#'   \item \strong{R2cv}, the coefficient of multiple determination of
-#'   cross-validation (k-fold CV for pls/svm; OOB for rf)
+#'   \item \strong{RMSECV}, the root mean squared error of cross-validation.
+#'   For "pls", "svmLinear", and "svmRadial" this is the mean across k-fold
+#'   cross-validation resamples; for "rf" it is the square root of the
+#'   out-of-bag mean squared error.
+#'   \item \strong{R2cv}, the cross-validated coefficient of determination.
+#'   \strong{Its definition depends on the model method, so R2cv is not
+#'   comparable across methods:}
+#'   \itemize{
+#'     \item \strong{pls, svmLinear, svmRadial}: the squared Pearson’s
+#'     correlation between predicted and observed values, calculated
+#'     within each cross-validation fold and averaged. This is the same type of
+#'     statistic as \strong{R2p}. Because it is a squared correlation it is unaffected by
+#'     bias or scaling error, so a consistently over- or under-predicting model
+#'     can still score well. Read it alongside \strong{Bias} and \strong{CCC},
+#'     which do capture calibration.
+#'     \item \strong{rf}: \eqn{1 - MSE/Var(y)} computed from out-of-bag
+#'     predictions, a true coefficient of determination that is reduced by bias
+#'     and scaling error and can be negative.
+#'   }
 #'   \item \strong{RMSEP}, the root mean squared error of prediction
 #'   \item \strong{R2p}, the squared Pearson’s correlation between predicted and
 #'   observed test set values
@@ -160,7 +177,7 @@
 #' @importFrom spectacles postResampleSpectro
 #' @importFrom randomForest importance
 #' @importFrom rlang .data abort has_name
-#' @importFrom pls R2 RMSEP mvrValstats MSEP
+#' @importFrom pls plsr
 #' @importFrom lifecycle deprecated
 #'
 #' @export train_spectra
@@ -177,13 +194,13 @@
 #'   train_spectra(
 #'     df = .,
 #'     tune.length = 3,
-#'     num.iterations = 3,
+#'     num.iterations = 2,
 #'     best.model.metric = "RMSE",
 #'     stratified.sampling = TRUE
 #'   ) %>%
 #'   summary()
 #' }
-train_spectra <- function(df,
+train_spectra <- function(df = NULL,
                           num.iterations,
                           test.data = NULL,
                           k.folds = 5,
@@ -233,6 +250,17 @@ train_spectra <- function(df,
   }
 
   # Error handling ---------------------------
+  if (!is.null(cv.scheme)) {
+    validate_cv_scheme(cv.scheme, trial1, trial2, trial3, test.data)
+    trial3 <- drop_unused_trial3(cv.scheme, trial3)
+    # CV schemes use the trials in place of df
+    df <- na.omit(rbind(trial1, trial2, trial3))
+  }
+
+  if (is.null(df)) {
+    rlang::abort("df must be provided unless using cv.scheme.")
+  }
+
   validate_inputs(
     train.data = df,
     test.data = test.data,
@@ -302,7 +330,8 @@ train_spectra <- function(df,
       trial1 = trial1,
       trial2 = trial2,
       trial3 = trial3,
-      train.index = train.index
+      train.index = train.index,
+      seed = seed
     )
     
     data.train <- partitioned.data$train
