@@ -60,9 +60,8 @@ plot_spectra(
 
 - alternate.title:
 
-  String to be used as plot title. If `detect.outliers` is `TRUE`, a
-  descriptive title will be supplied. If `detect.outliers` is `FALSE`,
-  default is no title will be used.
+  String to be used as plot title. If `NULL` and `detect.outliers` is
+  `TRUE`, a descriptive title will be supplied. Default is no title.
 
 - verbose:
 
@@ -79,6 +78,15 @@ plot_spectra(
 If verbose, prints unique ID and metadata for rows identified as
 outliers. Returns plot of spectral data with non-outliers in blue and
 outliers in red. X-axis is wavelengths and y-axis is spectral values.
+
+## Details
+
+Outliers are identified with the same cutoff as
+[`filter_spectra`](https://GoreLab.github.io/waves/reference/filter_spectra.md),
+which is very conservative and will rarely flag outliers. See the
+details section of
+[`filter_spectra`](https://GoreLab.github.io/waves/reference/filter_spectra.md)
+for more information.
 
 ## Author
 

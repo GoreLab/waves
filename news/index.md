@@ -1,5 +1,83 @@
 # Changelog
 
+## waves 0.2.8
+
+- Bug fix: `RMSEcv` and `R2cv` are now calculated from cross-validation
+  for `pls` models. Previously they were calculated on the training
+  data, which made models look better than they were. **Please
+  recalculate any reported `RMSEcv` or `R2cv` values from PLS models.**
+- Bug fix:
+  [`test_spectra()`](https://GoreLab.github.io/waves/reference/test_spectra.md)
+  and
+  [`train_spectra()`](https://GoreLab.github.io/waves/reference/train_spectra.md)
+  now return an error if `test.data` and `cv.scheme` are used together.
+  In versions 0.2.6 and 0.2.7, performance statistics ignored
+  `cv.scheme` in this case. **Please rerun any affected analyses without
+  `test.data`.**
+- Bug fix: Functions renamed in version 0.2.0 (e.g.,
+  [`TrainSpectralModel()`](https://GoreLab.github.io/waves/reference/rename.md),
+  [`FilterSpectra()`](https://GoreLab.github.io/waves/reference/rename.md))
+  now use the arguments supplied. Previously most were ignored and
+  defaults were used. **Please rerun any analyses that used the old
+  function names with non-default settings.**
+- Bug fix: When `trial1` was not sorted by genotype, stratified sampling
+  with `cv.scheme` selected the wrong genotypes, so training and test
+  sets were not balanced across the range of reference values. This is
+  now fixed.
+- Bug fix: `seed` is now used when `cv.scheme` is provided or
+  `stratified.sampling = FALSE`, and is passed from
+  [`save_model()`](https://GoreLab.github.io/waves/reference/save_model.md)
+  to
+  [`test_spectra()`](https://GoreLab.github.io/waves/reference/test_spectra.md).
+  Results with the default `seed = 1` do not change.
+- Bug fix: “CV0” and “CV00” no longer add a duplicate row to the
+  training set when `trial3` is not provided.
+- Bug fix:
+  [`predict_spectra()`](https://GoreLab.github.io/waves/reference/predict_spectra.md)
+  now matches wavelengths by name for `pls` models. Previously
+  predictions were incorrect if columns were in a different order than
+  in the training data. Missing wavelengths or spectral values now
+  return an error.
+- Bug fix:
+  [`format_cv()`](https://GoreLab.github.io/waves/reference/format_cv.md)
+  now recognizes overlapping genotypes when trials are `tibble`s.
+- Bug fix:
+  [`filter_spectra()`](https://GoreLab.github.io/waves/reference/filter_spectra.md)
+  now keeps the original column name when there is only one metadata
+  column.
+- Bug fix:
+  [`plot_spectra()`](https://GoreLab.github.io/waves/reference/plot_spectra.md)
+  no longer returns an error when `detect.outliers = FALSE` and
+  `alternate.title = NULL`.
+- Bug fix:
+  [`train_spectra()`](https://GoreLab.github.io/waves/reference/train_spectra.md)
+  and
+  [`test_spectra()`](https://GoreLab.github.io/waves/reference/test_spectra.md)
+  no longer give deprecation warnings for arguments that were not
+  supplied.
+- `train.data` and `df` are now optional, and ignored, when `cv.scheme`
+  is used.
+- `trial3` is now ignored with a warning for “CV1” and “CV2”. “CV2” now
+  requires `trial1` and `trial2` to share genotypes, even if `trial3` is
+  provided.
+- [`train_spectra()`](https://GoreLab.github.io/waves/reference/train_spectra.md)
+  and
+  [`test_spectra()`](https://GoreLab.github.io/waves/reference/test_spectra.md)
+  now return variable importance for `svmLinear` models.
+- `kernlab` is now listed under `Suggests`. It is required for
+  `svmLinear` and `svmRadial`.
+- Documentation updates:
+  - Clarified how `trial1`, `trial2`, and `trial3` are used in each
+    cross-validation scheme.
+  - Corrected the description of `R2cv`, which is calculated differently
+    for `rf` and should not be compared with other model methods.
+  - Noted that the outlier cutoff in
+    [`filter_spectra()`](https://GoreLab.github.io/waves/reference/filter_spectra.md)
+    and
+    [`plot_spectra()`](https://GoreLab.github.io/waves/reference/plot_spectra.md)
+    is very conservative and will rarely flag outliers. This will be
+    addressed in a future version.
+
 ## waves 0.2.7
 
 CRAN release: 2026-06-02
@@ -21,8 +99,8 @@ CRAN release: 2026-06-02
   [`train_spectra()`](https://GoreLab.github.io/waves/reference/train_spectra.md),
   and the `ikeogu.2017` example to resolve deprecation warnings.
 - Internal: Fixed `trainControl()` configuration in
-  [`train_spectra()`](https://GoreLab.github.io/waves/reference/train_spectra.md)
-  — changed `method` from `"repeatedcv"` (with no repeats set) to `"cv"`
+  [`train_spectra()`](https://GoreLab.github.io/waves/reference/train_spectra.md).
+  Changed `method` from `"repeatedcv"` (with no repeats set) to `"cv"`
   and removed a malformed `seeds` argument that was being silently
   ignored. Reproducibility is maintained via the existing
   [`set.seed()`](https://rdrr.io/r/base/Random.html) call.

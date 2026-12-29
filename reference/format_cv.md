@@ -25,25 +25,29 @@ format_cv(
 - trial1:
 
   `data.frame` object that is for use only when `cv.scheme` is provided.
-  Contains the trial to be tested in subsequent model training
-  functions. The first column contains unique identifiers, second
-  contains genotypes, third contains reference values, followed by
-  spectral columns. Include no other columns to right of spectra! Column
-  names of spectra must start with "X", reference column must be named
-  "reference", and genotype column must be named "genotype".
+  This is the trial you want to predict: a portion of its genotypes is
+  held out to form the test set for every scheme, so it is required even
+  for "CV0" and "CV00". The first column contains unique identifiers,
+  second contains genotypes, third contains reference values, followed
+  by spectral columns. Include no other columns to right of spectra!
+  Column names of spectra must start with "X", reference column must be
+  named "reference", and genotype column must be named "genotype".
 
 - trial2:
 
   `data.frame` object that is for use only when `cv.scheme` is provided.
   This data.frame contains a trial that has overlapping genotypes with
   `trial1` but that were grown in a different site/year (different
-  environment). Formatting must be consistent with `trial1`.
+  environment). It supplies training data and is required. Formatting
+  must be consistent with `trial1`.
 
 - trial3:
 
   `data.frame` object that is for use only when `cv.scheme` is provided.
   This data.frame contains a trial that may or may not contain genotypes
-  that overlap with `trial1`. Formatting must be consistent with
+  that overlap with `trial1`. It is optional, and when supplied it adds
+  training data for the "CV0" and "CV00" schemes. It is ignored with a
+  warning for "CV1" and "CV2". Formatting must be consistent with
   `trial1`.
 
 - cv.scheme:
@@ -88,8 +92,25 @@ user-provided cross validation scheme.
 
 Use of a cross-validation scheme requires a column in the input
 `data.frame` named "genotype" to ensure proper sorting of training and
-test sets. Variables `trial1` and `trial2` are required, while `trial 3`
-is optional.
+test sets. `trial1` and `trial2` are required for every scheme, while
+`trial3` is optional.
+
+The test set is always `t1.a`, a held-out portion of `trial1` selected
+by genotype, with the size of that portion set by `proportion.train`.
+The training set is assembled from the remaining trials according to the
+scheme:
+
+- "CV1": `t1.b` plus the genotypes of `trial2` that are also in `t1.b`
+
+- "CV2": `t1.b` plus all of `trial2`
+
+- "CV0": `trial2` plus `trial3`
+
+- "CV00": `trial2` plus `trial3`, after removing any genotypes that
+  appear in `t1.a`
+
+where `t1.b` is the portion of `trial1` not held out for testing. Note
+that "CV0" and "CV00" do not train on `trial1` at all.
 
 ## References
 

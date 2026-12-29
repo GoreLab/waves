@@ -134,24 +134,28 @@ filtered.df <- ikeogu.2017.prepped %>%
 #> 
 #> Removed 0 rows.
 
-filtered.df[1:5, c(1:5, (ncol(filtered.df) - 3):ncol(filtered.df))]
-#>   unique.id study.name reference      X350      X351    X2497    X2498    X2499
-#> 1 C16Mcal_1    C16Mcal  39.62109 0.4881079 0.4951843 1.866739 1.867465 1.870405
-#> 2 C16Mcal_2    C16Mcal  35.52017 0.5727389 0.5682541 1.893840 1.901451 1.891114
-#> 3 C16Mcal_3    C16Mcal  42.04462 0.5989934 0.6266454 1.834644 1.828793 1.826562
-#> 4 C16Mcal_4    C16Mcal  39.00999 0.5169374 0.5164186 1.837023 1.836635 1.835856
-#> 5 C16Mcal_5    C16Mcal  33.44273 0.5189608 0.5477946 1.900873 1.897076 1.899430
-#>      X2500
-#> 1 1.870702
-#> 2 1.888507
-#> 3 1.832022
-#> 4 1.834857
-#> 5 1.896130
+filtered.df[1:5, 1:8]
+#>   unique.id study.name reference      X350      X351 h.distances      X352
+#> 1 C16Mcal_1    C16Mcal  39.62109 0.4881079 0.4951843    139.8898 0.5064697
+#> 2 C16Mcal_2    C16Mcal  35.52017 0.5727389 0.5682541    149.5721 0.5987507
+#> 3 C16Mcal_3    C16Mcal  42.04462 0.5989934 0.6266454    140.5149 0.6243098
+#> 4 C16Mcal_4    C16Mcal  39.00999 0.5169374 0.5164186    148.3881 0.5142049
+#> 5 C16Mcal_5    C16Mcal  33.44273 0.5189608 0.5477946    152.2514 0.5537615
+#>        X353
+#> 1 0.4936774
+#> 2 0.5926611
+#> 3 0.6061565
+#> 4 0.5359698
+#> 5 0.5487567
 ```
 
-No outliers were identified in the example dataset. Note the if
-`return.distances` is set to `TRUE`, the rightmost column contains
-Mahalanobis distances (`h.distances`).
+No outliers were identified in the example dataset. Note that if
+`return.distances` is set to `TRUE`, Mahalanobis distances are in a
+column named `h.distances` between the metadata and the spectra.
+
+This cutoff is very conservative and will rarely flag outliers. See
+[`?filter_spectra`](https://GoreLab.github.io/waves/reference/filter_spectra.md)
+for details.
 
 ## 4. Aggregate scans
 
@@ -283,18 +287,46 @@ performed. If `TRUE`, the reference values from the input `data.frame`
 the training and test sets in each training iteration.
 
 When using one of the four specialized cross-validation schemes (“CV1”,
-“CV2”, “CV0”, or “CV00”), additional arguments are required: - `trial1`
-contains the trial to be tested in subsequent model training functions.
-The first column contains unique identifiers, second contains genotypes,
-third contains reference values, followed by spectral columns. Include
-no other columns to right of spectra! Column names of spectra must start
-with “X”, reference column must be named “reference”, and genotype
-column must be named “genotype”. -`trial2` contains a trial that has
-overlapping genotypes with `trial1` but that were grown in a different
-site/year (different environment). Formatting must be consistent with
-`trial1`. - `trial3` contains a trial that may or may not contain
-genotypes that overlap with `trial1`. Formatting must be consistent with
-`trial1`.
+“CV2”, “CV0”, or “CV00”), you supply your data as separate trials
+instead of through `train.data`, which is not needed and will be
+ignored. The same is true of `df` in
+[`train_spectra()`](https://GoreLab.github.io/waves/reference/train_spectra.md)
+and
+[`save_model()`](https://GoreLab.github.io/waves/reference/save_model.md).
+These schemes cannot be combined with `test.data`, because the test set
+always comes from `trial1`. Each trial needs the same columns: unique
+identifiers, genotypes, reference values, and then spectra. Include no
+other columns to the right of spectra! Column names of spectra must
+start with “X”, the reference column must be named “reference”, and the
+genotype column must be named “genotype”.
+
+- `trial1` is the trial you want to predict. `waves` holds out a portion
+  of its genotypes to use as the test set, so `trial1` is required for
+  every scheme, including “CV0” and “CV00”.
+- `trial2` is a second environment (a different site or year) containing
+  genotypes that overlap with `trial1`. Also required.
+- `trial3` is an optional third trial that may or may not share
+  genotypes with `trial1`. When supplied, it adds to the training set
+  for “CV0” and “CV00”. It is not used by “CV1” or “CV2”, so `waves`
+  will give a warning and ignore it.
+
+Your choice of scheme determines how these trials are divided into
+training and test sets. In the table below, `t1.a` is the held out
+portion of `trial1` and `t1.b` is the remainder (the split is set by
+`proportion.train`), while `t2.b` is the portion of `trial2` sharing
+genotypes with `t1.b`.
+
+| `cv.scheme` | Training set | Test set |
+|----|----|----|
+| “CV1” | `t1.b` + `t2.b` | `t1.a` |
+| “CV2” | `t1.b` + `trial2` | `t1.a` |
+| “CV0” | `trial2` + `trial3` | `t1.a` |
+| “CV00” | `trial2` + `trial3`, minus any genotypes found in `t1.a` | `t1.a` |
+
+Note that “CV0” and “CV2” require genotypes that overlap between trials.
+If none are found,
+[`format_cv()`](https://GoreLab.github.io/waves/reference/format_cv.md)
+will stop and suggest using “CV1” or “CV00” instead.
 
 Cross-validation schemes can also be formatted outside of
 [`test_spectra()`](https://GoreLab.github.io/waves/reference/test_spectra.md)
@@ -305,15 +337,19 @@ using the function
 
 Many of the arguments for
 [`test_spectra()`](https://GoreLab.github.io/waves/reference/test_spectra.md)
-are related to model training: - `model.method` is the algorithm type to
-use for training. See the table below for more information -
-`tune.length` is the number of PLS components to test. This argument is
-ignored if other algorithms are used - `best.model.metric` indicates the
-metric used to decide which model is best (“RMSE” or “R-squared”) -
-`k-fold` specifies the number of folds used for cross-validation to tune
-model hyperparameters within the training set - `num.iterations` sets
-the number of training iterations - `proportion.train` is the fraction
-of samples to be included in the training set (default is 0.7)
+are related to model training:
+
+- `model.method` is the algorithm type to use for training. See the
+  table below for more information
+- `tune.length` is the number of PLS components to test. This argument
+  is ignored if other algorithms are used
+- `best.model.metric` indicates the metric used to decide which model is
+  best (“RMSE” or “Rsquared”)
+- `k.folds` specifies the number of folds used for cross-validation to
+  tune model hyperparameters within the training set
+- `num.iterations` sets the number of training iterations
+- `proportion.train` is the fraction of samples to be included in the
+  training set (default is 0.7)
 
 Models can also be trained with the standalone function
 [`train_spectra()`](https://GoreLab.github.io/waves/reference/train_spectra.md).
@@ -360,10 +396,10 @@ results.list$summary.model.performance
 #> 1        mean       pls 2.0440540 0.77824381 2.085018 2.6038009 0.85155095
 #> 2          sd       pls 0.2661027 0.02093217 0.183391 0.3062501 0.04696515
 #> 3        mode       pls 1.8971232 0.78270780 2.139263 2.7700624 0.86628031
-#>          Bias       SEP     RMSEcv      R2cv       R2sp best.ncomp best.ntree
-#> 1 -0.05516781 2.0652364 1.95463427 0.7755627 0.77670789          3         NA
-#> 2  0.09468830 0.2688604 0.08412512 0.0157923 0.01211986          0         NA
-#> 3 -0.13588174 1.9167831 1.96423744 0.7807426 0.76866372          3         NA
+#>          Bias       SEP    RMSEcv      R2cv       R2sp best.ncomp best.ntree
+#> 1 -0.05516781 2.0652364 2.0689890 0.7675607 0.77670789          3         NA
+#> 2  0.09468830 0.2688604 0.1109939 0.0215917 0.01211986          0         NA
+#> 3 -0.13588174 1.9167831 2.1550739 0.7429865 0.76866372          3         NA
 #>   best.mtry
 #> 1        NA
 #> 2        NA
@@ -382,9 +418,9 @@ results.list$model.performance
 #> 2         2       pls 1.883812 0.7965839 2.235167 2.790961 0.8893859
 #> 3         3       pls 2.351227 0.7554397 1.880623 2.250380 0.7989866
 #>          Bias      SEP   RMSEcv      R2cv      R2sp best.ncomp best.ntree
-#> 1 -0.13588174 1.916783 1.964237 0.7807426 0.7686637          3         NA
-#> 2  0.04906262 1.903334 2.033546 0.7578310 0.7708123          3         NA
-#> 3 -0.07868431 2.375593 1.866120 0.7881145 0.7906476          3         NA
+#> 1 -0.13588174 1.916783 2.155074 0.7429865 0.7686637          3         NA
+#> 2  0.04906262 1.903334 2.108176 0.7834923 0.7708123          3         NA
+#> 3 -0.07868431 2.375593 1.943717 0.7762034 0.7906476          3         NA
 #>   best.mtry
 #> 1        NA
 #> 2        NA
@@ -432,7 +468,7 @@ results.list$importance[, 1:7]
 | Bias | Average difference between the predicted and observed values |
 | SEP | Standard error of prediction |
 | RMSE_(cv) | Root mean squared error of cross-validation |
-| R²_(cv) | Coefficient of multiple determination of cross-validation for PLS models |
+| R²_(cv) | Cross-validated coefficient of determination; definition depends on `model.method` (see note below) |
 | R²_(sp) | Squared Spearman’s rank correlation between predicted and observed test set values |
 | best.ncomp | Best number of components in a PLS model |
 | best.ntree | Best number of trees in an RF model |
@@ -440,6 +476,27 @@ results.list$importance[, 1:7]
 
 \*Many of the spectral model performance statistics are calculated using
 the function `postResampleSpectro()` from the `spectacles` package.
+
+Cross-validation statistics come from the resampling performed during
+model training: k-fold cross-validation for “pls”, “svmLinear”, and
+“svmRadial”, with the number of folds set by `k.folds`, and out-of-bag
+estimation for “rf”.
+
+**R²_(cv) is defined differently depending on `model.method`, so it
+should not be compared across methods:**
+
+| `model.method` | R²_(cv) definition |
+|----|----|
+| “pls”, “svmLinear”, “svmRadial” | Squared Pearson’s correlation between predicted and observed values, averaged across folds |
+| “rf” | 1 - MSE/Var(y) from out-of-bag predictions, a true coefficient of determination |
+
+For the first three, R²_(cv) is the same type of statistic as R²_(p). A
+squared correlation measures how closely predictions track observed
+values and is unaffected by bias or scaling error, so a model that
+consistently over- or under-predicts can still score well. Read it
+alongside Bias and CCC, which do capture calibration. The random forest
+value, by contrast, is reduced by bias and scaling error and can be
+negative.
 
 ## 6. Save trained prediction models with `save_model()`
 
@@ -501,9 +558,9 @@ model.to.save$best.model.stats %>%
 #> # A tibble: 3 × 15
 #>   Pretreatment summary_type RMSEp    R2p   RPD  RPIQ    CCC   Bias   SEP RMSEcv
 #>   <chr>        <chr>        <dbl>  <dbl> <dbl> <dbl>  <dbl>  <dbl> <dbl>  <dbl>
-#> 1 SNVSG        mean         1.71  0.845  2.55  3.19  0.907  -0.140 1.73  1.57  
-#> 2 SNVSG        sd           0.299 0.0572 0.398 0.604 0.0320  0.442 0.303 0.0145
-#> 3 SNVSG        mode         1.50  0.885  2.83  3.61  0.930  -0.453 1.52  1.56  
+#> 1 SNVSG        mean         1.71  0.845  2.55  3.19  0.907  -0.140 1.73   1.86 
+#> 2 SNVSG        sd           0.299 0.0572 0.398 0.604 0.0320  0.442 0.303  0.234
+#> 3 SNVSG        mode         1.50  0.885  2.83  3.61  0.930  -0.453 1.52   2.03 
 #> # ℹ 5 more variables: R2cv <dbl>, R2sp <dbl>, best.ncomp <dbl>,
 #> #   best.ntree <dbl>, best.mtry <dbl>
 ```

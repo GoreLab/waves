@@ -28,15 +28,16 @@ filter_spectra(df, filter, return.distances, num.col.before.spectra,
   filtered. If `TRUE`, `df` will be filtered according to squared
   Mahalanobis distance with a 95% cutoff from a chi-square distribution
   with degrees of freedom = number of spectral columns. If `FALSE`, a
-  column of squared Mahalanobis distances `h.distance` will be added to
-  the right side of df and all rows will be returned. Default is `TRUE`.
+  column of squared Mahalanobis distances `h.distances` will be added
+  between the metadata and spectra and all rows will be returned.
+  Default is `TRUE`.
 
 - return.distances:
 
   boolean that determines whether a column of squared Mahalanobis
   distances will be included in output `data.frame`. If `TRUE`, a column
-  of Mahalanobis distances for each row will be added to the right side
-  of `df`. Default is `FALSE`.
+  of Mahalanobis distances for each row will be added between the
+  metadata and spectra. Default is `FALSE`.
 
 - num.col.before.spectra:
 
@@ -68,6 +69,11 @@ each row.
 This function uses a chi-square distribution with 95% cutoff where
 degrees of freedom = number of wavelengths (columns) in the input
 `data.frame`.
+
+Note that this cutoff is very conservative and outliers will rarely be
+flagged. Distances are calculated with one of every `window.size`
+wavelengths, but the cutoff is based on all wavelengths. This will be
+addressed in a future version.
 
 ## References
 

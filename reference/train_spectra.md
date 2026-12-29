@@ -7,7 +7,7 @@ sampling procedures.
 
 ``` r
 train_spectra(
-  df,
+  df = NULL,
   num.iterations,
   test.data = NULL,
   k.folds = 5,
@@ -37,7 +37,9 @@ train_spectra(
   `data.frame` object. First column contains unique identifiers, second
   contains reference values, followed by spectral columns. Include no
   other columns to right of spectra! Column names of spectra must start
-  with "X" and reference column must be named "reference"
+  with "X" and reference column must be named "reference". Not needed if
+  `cv.scheme` is provided, in which case the trial arguments are used
+  instead.
 
 - num.iterations:
 
@@ -47,8 +49,8 @@ train_spectra(
 
   `data.frame` with same specifications as `df`. Use if specific test
   set is desired for hyperparameter tuning. If `NULL`, function will
-  automatically train with a stratified sample of 70%. Default is
-  `NULL`.
+  automatically train with a stratified sample of 70%. Cannot be used
+  with `cv.scheme`. Default is `NULL`.
 
 - k.folds:
 
@@ -104,25 +106,29 @@ train_spectra(
 - trial1:
 
   `data.frame` object that is for use only when `cv.scheme` is provided.
-  Contains the trial to be tested in subsequent model training
-  functions. The first column contains unique identifiers, second
-  contains genotypes, third contains reference values, followed by
-  spectral columns. Include no other columns to right of spectra! Column
-  names of spectra must start with "X", reference column must be named
-  "reference", and genotype column must be named "genotype".
+  This is the trial you want to predict: a portion of its genotypes is
+  held out to form the test set for every scheme, so it is required even
+  for "CV0" and "CV00". The first column contains unique identifiers,
+  second contains genotypes, third contains reference values, followed
+  by spectral columns. Include no other columns to right of spectra!
+  Column names of spectra must start with "X", reference column must be
+  named "reference", and genotype column must be named "genotype".
 
 - trial2:
 
   `data.frame` object that is for use only when `cv.scheme` is provided.
   This data.frame contains a trial that has overlapping genotypes with
   `trial1` but that were grown in a different site/year (different
-  environment). Formatting must be consistent with `trial1`.
+  environment). It supplies training data and is required. Formatting
+  must be consistent with `trial1`.
 
 - trial3:
 
   `data.frame` object that is for use only when `cv.scheme` is provided.
   This data.frame contains a trial that may or may not contain genotypes
-  that overlap with `trial1`. Formatting must be consistent with
+  that overlap with `trial1`. It is optional, and when supplied it adds
+  training data for the "CV0" and "CV00" schemes. It is ignored with a
+  warning for "CV1" and "CV2". Formatting must be consistent with
   `trial1`.
 
 - split.test:
@@ -138,9 +144,9 @@ train_spectra(
 - seed:
 
   Integer to be used internally as input for
-  [`set.seed()`](https://rdrr.io/r/base/Random.html). Only used if
-  `stratified.sampling = TRUE`. In all other cases, seed is set to the
-  current iteration number. Default is 1.
+  [`set.seed()`](https://rdrr.io/r/base/Random.html). If
+  `stratified.sampling = FALSE` or `cv.scheme` is provided, the seed is
+  increased by 1 for each iteration after the first. Default is 1.
 
 - verbose:
 
@@ -156,7 +162,7 @@ train_spectra(
 
   DEPRECATED `rf.variable.importance = FALSE` is no longer supported;
   variable importance results are always returned if the `model.method`
-  is set to \`pls\` or \`rf\`.
+  is set to \`pls\`, \`rf\`, or \`svmLinear\`.
 
 - output.summary:
 
@@ -187,8 +193,21 @@ list of the following:
     test set entry at each iteration of model training.
 
 5.  `importance` is a `data.frame` that contains variable importance for
-    each wavelength. Only available for `model.method` options "rf" and
-    "pls".
+    each wavelength. Only available for `model.method` options "rf",
+    "pls", and "svmLinear". Not available for "svmRadial". The
+    importance measure differs by model type:
+
+    - **PLS**: weighted sums of absolute regression coefficients,
+      weighted by the reduction in sums of squares across components
+      (via [`caret::varImp`](https://rdrr.io/pkg/caret/man/varImp.html))
+
+    - **RF**: mean decrease in accuracy/MSE from permuting each variable
+      across trees, normalized by standard error (via
+      [`caret::varImp`](https://rdrr.io/pkg/caret/man/varImp.html))
+
+    - **svmLinear**: absolute values of the primal weight vector
+      (\\\|w\| = \|X\_{sv}^T \alpha\|\\), where \\X\_{sv}\\ are the
+      support vectors and \\\alpha\\ are the dual coefficients
 
 Included summary statistics:
 
@@ -201,10 +220,26 @@ Included summary statistics:
   - **Best.mtry**, the best number of variables to include at every
     decision point in an RF model
 
-- **RMSECV**, the root mean squared error of cross-validation
+- **RMSECV**, the root mean squared error of cross-validation. For
+  "pls", "svmLinear", and "svmRadial" this is the mean across k-fold
+  cross-validation resamples; for "rf" it is the square root of the
+  out-of-bag mean squared error.
 
-- **R2cv**, the coefficient of multiple determination of
-  cross-validation (k-fold CV for pls/svm; OOB for rf)
+- **R2cv**, the cross-validated coefficient of determination. **Its
+  definition depends on the model method, so R2cv is not comparable
+  across methods:**
+
+  - **pls, svmLinear, svmRadial**: the squared Pearson’s correlation
+    between predicted and observed values, calculated within each
+    cross-validation fold and averaged. This is the same type of
+    statistic as **R2p**. Because it is a squared correlation it is
+    unaffected by bias or scaling error, so a consistently over- or
+    under-predicting model can still score well. Read it alongside
+    **Bias** and **CCC**, which do capture calibration.
+
+  - **rf**: \\1 - MSE/Var(y)\\ computed from out-of-bag predictions, a
+    true coefficient of determination that is reduced by bias and
+    scaling error and can be negative.
 
 - **RMSEP**, the root mean squared error of prediction
 
@@ -244,7 +279,7 @@ ikeogu.2017 %>%
   train_spectra(
     df = .,
     tune.length = 3,
-    num.iterations = 3,
+    num.iterations = 2,
     best.model.metric = "RMSE",
     stratified.sampling = TRUE
   ) %>%

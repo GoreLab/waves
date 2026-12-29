@@ -22,8 +22,8 @@ aggregate_spectra(df, grouping.colnames, reference.value.colname,
 
 - grouping.colnames:
 
-  Names of columns to be used as grouping variables. Minimum 2 variables
-  required. Default is c("trial", "plot").
+  Names of columns to be used as grouping variables. Default is
+  "unique.id".
 
 - reference.value.colname:
 

@@ -9,7 +9,7 @@ is supplied, results from that method are stored.
 
 ``` r
 save_model(
-  df,
+  df = NULL,
   write.model = TRUE,
   pretreatment = 1,
   model.save.folder = NULL,
@@ -41,7 +41,9 @@ save_model(
   `data.frame` object. First column contains unique identifiers, second
   contains reference values, followed by spectral columns. Include no
   other columns to right of spectra! Column names of spectra must start
-  with "X" and reference column must be named "reference"
+  with "X" and reference column must be named "reference". Not needed if
+  `cv.scheme` is provided, in which case the trial arguments are used
+  instead.
 
 - write.model:
 
@@ -149,33 +151,37 @@ save_model(
 - trial1:
 
   `data.frame` object that is for use only when `cv.scheme` is provided.
-  Contains the trial to be tested in subsequent model training
-  functions. The first column contains unique identifiers, second
-  contains genotypes, third contains reference values, followed by
-  spectral columns. Include no other columns to right of spectra! Column
-  names of spectra must start with "X", reference column must be named
-  "reference", and genotype column must be named "genotype".
+  This is the trial you want to predict: a portion of its genotypes is
+  held out to form the test set for every scheme, so it is required even
+  for "CV0" and "CV00". The first column contains unique identifiers,
+  second contains genotypes, third contains reference values, followed
+  by spectral columns. Include no other columns to right of spectra!
+  Column names of spectra must start with "X", reference column must be
+  named "reference", and genotype column must be named "genotype".
 
 - trial2:
 
   `data.frame` object that is for use only when `cv.scheme` is provided.
   This data.frame contains a trial that has overlapping genotypes with
   `trial1` but that were grown in a different site/year (different
-  environment). Formatting must be consistent with `trial1`.
+  environment). It supplies training data and is required. Formatting
+  must be consistent with `trial1`.
 
 - trial3:
 
   `data.frame` object that is for use only when `cv.scheme` is provided.
   This data.frame contains a trial that may or may not contain genotypes
-  that overlap with `trial1`. Formatting must be consistent with
+  that overlap with `trial1`. It is optional, and when supplied it adds
+  training data for the "CV0" and "CV00" schemes. It is ignored with a
+  warning for "CV1" and "CV2". Formatting must be consistent with
   `trial1`.
 
 - seed:
 
   Integer to be used internally as input for
-  [`set.seed()`](https://rdrr.io/r/base/Random.html). Only used if
-  `stratified.sampling = TRUE`. In all other cases, seed is set to the
-  current iteration number. Default is 1.
+  [`set.seed()`](https://rdrr.io/r/base/Random.html). If
+  `stratified.sampling = FALSE` or `cv.scheme` is provided, the seed is
+  increased by 1 for each iteration after the first. Default is 1.
 
 - verbose:
 
@@ -227,6 +233,7 @@ Jenna Hershberger <jmh579@cornell.edu>
 ``` r
 # \donttest{
 library(magrittr)
+# num.iterations is set low to keep this example fast
 test.model <- ikeogu.2017 %>%
   dplyr::filter(study.name == "C16Mcal") %>%
   dplyr::rename(reference = DMC.oven,
@@ -236,38 +243,14 @@ test.model <- ikeogu.2017 %>%
   save_model(
     df = .,
     write.model = FALSE,
-    pretreatment = 1:13,
+    pretreatment = 1:2,
     model.name = "my_prediction_model",
     tune.length = 3,
-    num.iterations = 3
+    num.iterations = 1
   )
-#> Warning: The `save.model` argument of `test_spectra()` is deprecated as of waves 0.2.0.
-#> ℹ Models are now saved by default.
-#> ℹ The deprecated feature was likely used in the waves package.
-#>   Please report the issue at <https://github.com/GoreLab/waves/issues>.
-#> Warning: The `return.model` argument of `test_spectra()` is deprecated as of waves
-#> 0.2.0.
-#> ℹ Trained models are now returned by default.
-#> ℹ The deprecated feature was likely used in the waves package.
-#>   Please report the issue at <https://github.com/GoreLab/waves/issues>.
 #> Pretreatment initiated.
 #> Training models...
 #> Working on Raw_data 
-#> Warning: The `wavelengths` argument of `train_spectra()` is deprecated as of waves
-#> 0.2.0.
-#> ℹ Wavelength specification is now inferred from column names.
-#> ℹ The deprecated feature was likely used in the waves package.
-#>   Please report the issue at <https://github.com/GoreLab/waves/issues>.
-#> Warning: The `preprocessing` argument of `train_spectra()` is deprecated as of waves
-#> 0.2.0.
-#> ℹ Argument `preprocessing` is deprecated. Use `pretreatment` instead:
-#>   `pretreatment = 1:13` (all), or `pretreatment = 1` (raw only).
-#> ℹ The deprecated feature was likely used in the waves package.
-#>   Please report the issue at <https://github.com/GoreLab/waves/issues>.
-#> Warning: The `save.model` argument of `train_spectra()` is deprecated as of waves 0.2.0.
-#> ℹ Models are now saved by default.
-#> ℹ The deprecated feature was likely used in the waves package.
-#>   Please report the issue at <https://github.com/GoreLab/waves/issues>.
 #> Loading required package: lattice
 #> 
 #> Attaching package: ‘pls’
@@ -280,46 +263,13 @@ test.model <- ikeogu.2017 %>%
 #> Returning model...
 #> Working on SNV 
 #> Returning model...
-#> Working on SNV1D 
-#> Returning model...
-#> Working on SNV2D 
-#> Returning model...
-#> Working on D1 
-#> Returning model...
-#> Working on D2 
-#> Returning model...
-#> Working on SG 
-#> Returning model...
-#> Working on SNVSG 
-#> Returning model...
-#> Working on SGD1 
-#> Returning model...
-#> Working on SG.D1W5 
-#> Returning model...
-#> Working on SG.D1W11 
-#> Returning model...
-#> Working on SG.D2W5 
-#> Returning model...
-#> Working on SG.D2W11 
-#> Returning model...
 #> 
 #> Training Summary:
-#> # A tibble: 13 × 40
-#>    Pretreatment RMSEp_mean R2p_mean RPD_mean RPIQ_mean CCC_mean Bias_mean
-#>    <chr>             <dbl>    <dbl>    <dbl>     <dbl>    <dbl>     <dbl>
-#>  1 Raw_data           2.30   0.717     1.86       2.41    0.817     0.299
-#>  2 SNV                1.83   0.820     2.34       3.03    0.888     0.190
-#>  3 SNV1D              2.88   0.559     1.47       1.90    0.717     0.351
-#>  4 SNV2D              4.28   0.0717    0.988      1.28    0.205     0.635
-#>  5 D1                 2.76   0.591     1.53       1.99    0.738     0.463
-#>  6 D2                 4.28   0.0728    0.988      1.28    0.206     0.658
-#>  7 SG                 2.30   0.716     1.86       2.41    0.817     0.299
-#>  8 SNVSG              1.80   0.828     2.39       3.09    0.893     0.167
-#>  9 SGD1               2.37   0.706     1.81       2.34    0.807     0.370
-#> 10 SG.D1W5            2.33   0.721     1.83       2.37    0.814     0.460
-#> 11 SG.D1W11           2.35   0.713     1.82       2.35    0.811     0.395
-#> 12 SG.D2W5            4.07   0.0941    1.04       1.35    0.225     0.370
-#> 13 SG.D2W11           3.15   0.497     1.34       1.74    0.635     0.850
+#> # A tibble: 2 × 40
+#>   Pretreatment RMSEp_mean R2p_mean RPD_mean RPIQ_mean CCC_mean Bias_mean
+#>   <chr>             <dbl>    <dbl>    <dbl>     <dbl>    <dbl>     <dbl>
+#> 1 Raw_data           1.99    0.776     2.13      2.72    0.869    -0.119
+#> 2 SNV                1.52    0.879     2.79      3.56    0.927    -0.406
 #> # ℹ 33 more variables: SEP_mean <dbl>, RMSEcv_mean <dbl>, R2cv_mean <dbl>,
 #> #   R2sp_mean <dbl>, best.ncomp_mean <dbl>, best.ntree_mean <dbl>,
 #> #   best.mtry_mean <dbl>, RMSEp_sd <dbl>, R2p_sd <dbl>, RPD_sd <dbl>,
@@ -328,21 +278,21 @@ test.model <- ikeogu.2017 %>%
 #> #   best.mtry_sd <dbl>, RMSEp_mode <dbl>, R2p_mode <dbl>, RPD_mode <dbl>,
 #> #   RPIQ_mode <dbl>, CCC_mode <dbl>, Bias_mode <dbl>, SEP_mode <dbl>, …
 #> 
-#> Best pretreatment technique: SNVSG
+#> Best pretreatment technique: SNV
 summary(test.model$best.model)
-#> Data:    X dimension: 120 2141 
+#> Data:    X dimension: 120 2151 
 #>  Y dimension: 120 1
 #> Fit method: kernelpls
 #> Number of components considered: 3
 #> TRAINING: % variance explained
 #>            1 comps  2 comps  3 comps
-#> X            64.48    87.94    91.43
-#> reference    33.93    64.97    87.18
+#> X            63.78    87.34    91.01
+#> reference    34.29    65.23    86.71
 test.model$best.model.stats
 #> # A tibble: 1 × 40
 #>   Pretreatment RMSEp_mean R2p_mean RPD_mean RPIQ_mean CCC_mean Bias_mean
 #>   <chr>             <dbl>    <dbl>    <dbl>     <dbl>    <dbl>     <dbl>
-#> 1 SNVSG              1.80    0.828     2.39      3.09    0.893     0.167
+#> 1 SNV                1.52    0.879     2.79      3.56    0.927    -0.406
 #> # ℹ 33 more variables: SEP_mean <dbl>, RMSEcv_mean <dbl>, R2cv_mean <dbl>,
 #> #   R2sp_mean <dbl>, best.ncomp_mean <dbl>, best.ntree_mean <dbl>,
 #> #   best.mtry_mean <dbl>, RMSEp_sd <dbl>, R2p_sd <dbl>, RPD_sd <dbl>,
